@@ -17,6 +17,10 @@ These are starter configurations, not universal optimal settings. Model availabi
 The browser studio now includes a local-engine profile builder for the FaceFusion-compatible options supplied for this project. It can export a `facefusion.ini`, copy a local launch command, and prepare a benchmark command. Settings include the face-swapper model, pixel boost, swap weight, face landmarker and confidence, face selector and reference tracking, execution provider/device IDs/thread count, video-memory strategy, benchmark mode/resolution/cycles, log level, and halt-on-error.
 
 **Important:** the profile builder does not run FaceFusion inside GitHub Pages. Install and run the Python engine on a compatible local computer or GPU host. The CLI and configuration schema vary by FaceFusion release; verify generated flags against the exact installed version before use. Webcam UDP/V4L2 output and OBS integration require the local engine and operating-system support; the static website cannot create a system virtual camera. See [ENGINE_SETUP.md](ENGINE_SETUP.md).
+## No-cost commercial model path
+
+The current neural demo depends on non-commercial components and must not be sold as-is. We are reviewing alternatives that permit commercial use without an additional model licence fee. The current review found GHOST promising at the swapper stage, but its complete identity-embedding dependency chain is not yet verified as commercially clean. Do not enable or advertise commercial live face replacement until the full model stack is approved. See [COMMERCIAL_MODEL_OPTIONS.md](COMMERCIAL_MODEL_OPTIONS.md).
+
 # Busywallet AI Face Swap & Live Call Prototype
 
 **Live demo:** https://busywallet2-glitch.github.io/ai-faceswap-call/  
