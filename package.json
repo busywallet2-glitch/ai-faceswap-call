@@ -2,10 +2,14 @@
   "name": "busywallet-ai-face-swap",
   "version": "1.0.0",
   "private": true,
-  "description": "Android packaging for Busywallet AI Face Swap",
+  "description": "Busywallet AI Face Swap web studio with Android and Windows desktop packaging",
+  "main": "desktop/main.cjs",
   "scripts": {
+    "smoke": "node tests/smoke.mjs",
     "android:init": "cap add android",
-    "android:sync": "cap sync android"
+    "android:sync": "cap sync android",
+    "desktop:start": "electron .",
+    "desktop:build:win": "electron-builder --win nsis --x64"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
@@ -13,6 +17,43 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
     "typescript": "^5.9.3"
+  },
+  "build": {
+    "appId": "com.busywallet.aifaceswap.desktop",
+    "productName": "Busywallet AI Face Swap",
+    "directories": {
+      "output": "dist-desktop"
+    },
+    "files": [
+      "index.html",
+      "manifest.webmanifest",
+      "sw.js",
+      "icon.svg",
+      "privacy-policy.html",
+      "desktop/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Busywallet-AI-Face-Swap-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }
