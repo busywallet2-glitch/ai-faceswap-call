@@ -9,7 +9,7 @@
     "android:init": "cap add android",
     "android:sync": "cap sync android",
     "desktop:start": "electron .",
-    "desktop:build:win": "electron-builder --win nsis --x64"
+    "desktop:build:win": "electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
