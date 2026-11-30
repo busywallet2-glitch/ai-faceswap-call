@@ -1,12 +1,12 @@
-# Full-body live processing backend (foundation)
+# Face-only live replacement backend (foundation)
 
-This folder is the backend foundation for the Face Tracking Studio project. It is **not yet a working full-body replacement engine**. The current service provides health and capability endpoints plus consent checks; it does not synthesize or replace a person's appearance.
+This folder contains the API foundation for Busywallet AI Face Swap. It is **not a working face-swap engine**. The service currently exposes health and capability endpoints plus consent checks. It does not replace faces, process live frames, or return a video track.
 
-## Why a backend is needed
+## Product scope
 
-The GitHub Pages site is static and runs in the browser. High-quality, low-latency full-body generation needs a separate GPU inference process. The browser should eventually send a camera stream to that process and receive a processed video track for WebRTC calling.
+The intended feature is face-only identity replacement during a live camera/video call. The source person's body, clothing, pose, and background must remain unchanged. This backend is not intended to perform full-body identity replacement.
 
-## Run the foundation locally
+## Run locally
 
 Requires Python 3.10+.
 
@@ -25,48 +25,44 @@ Check:
 - `GET http://127.0.0.1:8000/health`
 - `GET http://127.0.0.1:8000/api/capabilities`
 
-The capability response intentionally reports `full_body_live: false` until an actual inference adapter is installed and tested.
+The API intentionally reports `face_swap_live: false`. Setting `FACE_SWAP_ENGINE_READY=true` does not install an adapter or enable inference.
 
-## Planned live pipeline
+## Required live pipeline
 
-1. Browser captures camera video and obtains explicit consent from the source person.
-2. The likeness owner has authorized use of the reference identity.
-3. A visible AI-altered-video indicator stays on during the call.
-4. WebRTC sends the source stream to the GPU worker over an authenticated, encrypted connection.
-5. The worker performs full-body appearance generation while preserving pose and motion.
-6. The processed stream is returned as a video track and attached to the existing PeerJS/WebRTC call.
-7. Camera frames are processed in memory and are not recorded by this API.
+1. The user starts the camera and receives a clear camera-permission prompt.
+2. The source person explicitly consents to live processing.
+3. The likeness owner explicitly authorizes use of the selected face.
+4. A visible AI-altered-video disclosure remains on throughout the call.
+5. An authenticated, encrypted transport sends frames to a licensed inference worker.
+6. The worker replaces only the face and preserves the source body, clothing, pose, and scene.
+7. The processed video track is returned and attached to the existing WebRTC call.
+8. Session state is cleared when the call ends; camera frames are not retained by default.
 
-## Current limitations
+Consent flags in this prototype are not identity verification or proof of authorization.
 
-- No model weights or inference code are included.
-- No live video WebSocket/WebRTC processing endpoint exists yet.
-- The `FULL_BODY_ENGINE_READY` setting must remain `false`; setting it to true does not install an engine.
-- This starter API is for local development only. Before public deployment, add TLS, authentication, rate limits, session expiry, abuse controls, and origin restrictions.
-- Do not deploy a public endpoint that accepts camera streams until those controls are implemented.
+## Current limitations and release gates
 
-## Next implementation milestone
+- No model weights or inference implementation are included.
+- No WebSocket/WebRTC frame-processing endpoint exists.
+- No processed video track is produced.
+- No authentication, session expiry, rate limiting, or production abuse controls are implemented.
+- The API must not be exposed publicly as a camera-processing service until those controls and TLS are in place.
+- Do not bundle or use InsightFace/InSwapper assets in a paid release without written commercial authorization covering this exact product and distribution method.
+- The engine-ready environment flag is informational only; the code keeps adapter availability false.
 
-Choose and license a compatible open-source model, build a GPU worker adapter, benchmark end-to-end latency, then connect its output to the existing call track. The target is live full-body replacement; a UI toggle alone is not evidence that this capability works.
+## Engine adapter contract
 
-## Run backend tests
+`app/engine.py` defines `FaceSwapEngine`. A real adapter must identify the model, version, and device; support face-only replacement and temporal continuity; process timestamped frames with isolated per-session state; and release that state when the session closes.
 
-From the `backend` directory, install the development dependencies and run the API tests:
+The contract is not an inference implementation. It must only be connected after the model and all dependencies have appropriate commercial rights, and after physical-device and end-to-end call tests pass.
+
+## Tests
+
+From the `backend` directory:
 
 ```bash
-python -m venv .venv
-# Windows PowerShell:
-.venv\\Scripts\\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest -q
 ```
 
-The tests cover health reporting, capability/session status, and rejection of sessions without both required consents and visible disclosure. They verify the API contract only; they do not test GPU inference or real-time video processing.
-
-## Inference adapter contract
-
-The future model integration must implement `app/engine.py`'s `FullBodyEngine` contract. It must support full-body identity replacement and temporal video continuity, identify its model/version/device, process timestamped frames with per-session temporal state, and release session state when a call ends. A face-only or single-frame image model is rejected as insufficient for the live full-body target.
-
-No model is selected or bundled yet. The adapter interface is not an inference engine and does not make the API report live readiness. Keep `FULL_BODY_ENGINE_READY=false` until a concrete model adapter has passed real GPU and end-to-end call testing.
+Tests verify the API foundation and adapter contract. They do not verify model quality, GPU inference, live video transport, or real-time performance.
