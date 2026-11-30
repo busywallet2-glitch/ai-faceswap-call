@@ -1,8 +1,8 @@
-"""Stable interface for a future temporal full-body inference adapter.
+"""Adapter contract for a future consent-gated, face-only live swap engine.
 
-A concrete adapter must implement this contract before the API can report the
-live engine as available. Implementations must keep per-session temporal state
-in memory, never persist camera frames, and return a processed JPEG frame.
+This module defines an interface only. It does not load model weights or perform
+inference. A production adapter must use commercially authorized model assets,
+preserve the source person's body and scene, and maintain temporal continuity.
 """
 from __future__ import annotations
 
@@ -16,18 +16,18 @@ class EngineInfo:
     version: str
     device: str
     supports_temporal_video: bool
-    supports_full_body: bool
+    supports_face_swap: bool
 
 
-class FullBodyEngine(Protocol):
-    """Adapter contract for a consent-gated, pose-preserving video model."""
+class FaceSwapEngine(Protocol):
+    """Contract for face-only replacement in a live video stream."""
 
     @property
     def info(self) -> EngineInfo:
         ...
 
     async def initialize(self) -> None:
-        """Load model weights and allocate the selected inference device."""
+        """Load authorized model assets and allocate the inference device."""
         ...
 
     async def process_frame(
@@ -37,7 +37,7 @@ class FullBodyEngine(Protocol):
         frame_jpeg: bytes,
         timestamp_ms: int,
     ) -> bytes:
-        """Return one processed JPEG frame while preserving temporal state."""
+        """Return a processed JPEG frame; do not alter body or background."""
         ...
 
     async def close_session(self, session_id: str) -> None:
@@ -45,23 +45,23 @@ class FullBodyEngine(Protocol):
         ...
 
     async def shutdown(self) -> None:
-        """Release model and GPU resources."""
+        """Release model and accelerator resources."""
         ...
 
 
 def validate_engine(engine: object) -> EngineInfo:
-    """Reject partial or non-full-body adapters; never infer readiness from config."""
+    """Reject incomplete adapters; readiness must never come from config alone."""
     required_methods = ("initialize", "process_frame", "close_session", "shutdown")
     if any(not callable(getattr(engine, name, None)) for name in required_methods):
-        raise TypeError("Engine does not implement the full-body adapter contract.")
+        raise TypeError("Engine does not implement the face-swap adapter contract.")
 
     info = getattr(engine, "info", None)
     if not isinstance(info, EngineInfo):
         raise TypeError("Engine must expose valid EngineInfo metadata.")
-    if not info.supports_full_body:
-        raise ValueError("Adapter does not support full-body identity replacement.")
+    if not info.supports_face_swap:
+        raise ValueError("Adapter does not support face-only replacement.")
     if not info.supports_temporal_video:
         raise ValueError("Adapter does not preserve temporal video continuity.")
-    if not info.name.strip() or not info.version.strip() or not info.device.strip():
+    if not all(value.strip() for value in (info.name, info.version, info.device)):
         raise ValueError("Engine metadata must identify model, version, and device.")
     return info
