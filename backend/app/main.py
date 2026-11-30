@@ -1,22 +1,20 @@
-"""API foundation for the future full-body live replacement engine.
+"""API foundation for the future face-only live replacement engine.
 
-This service deliberately does not perform identity replacement yet. It exposes
-capabilities and a consent-gated session contract so the browser can distinguish
-a real engine from a placeholder.
+The service currently performs consent checks and reports capabilities only.
+It does not synthesize, replace, stream, or record video.
 """
 from __future__ import annotations
 
 import os
-import secrets
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-APP_VERSION = "0.1.0"
-ENGINE_READY = os.getenv("FULL_BODY_ENGINE_READY", "false").lower() == "true"
-# Set true only when a concrete, tested GPU inference adapter is installed.
+APP_VERSION = "0.2.0"
+ENGINE_CONFIGURED = os.getenv("FACE_SWAP_ENGINE_READY", "false").lower() == "true"
+# This remains false until a real, licensed adapter is installed and tested.
 INFERENCE_ADAPTER_AVAILABLE = False
 ALLOWED_ORIGINS = [
     origin.strip()
@@ -25,9 +23,9 @@ ALLOWED_ORIGINS = [
 ]
 
 app = FastAPI(
-    title="Face Tracking Studio – Full-body Processing API",
+    title="Busywallet AI Face Swap API",
     version=APP_VERSION,
-    description="Backend foundation; live full-body inference is not installed yet.",
+    description="Face-only live replacement API foundation; inference is not installed.",
 )
 
 app.add_middleware(
@@ -40,15 +38,20 @@ app.add_middleware(
 
 
 class SessionRequest(BaseModel):
-    # Both parties must have consented to use of the selected likeness.
-    source_person_consent: bool = Field(..., description="Consent to process the live source camera")
-    likeness_owner_consent: bool = Field(..., description="Consent to use the selected person's likeness")
-    disclosure_enabled: bool = Field(..., description="Visible AI-altered-video disclosure is enabled")
-    mode: Literal["full_body_live"] = "full_body_live"
+    source_person_consent: bool = Field(
+        ..., description="The person on camera consents to processing."
+    )
+    likeness_owner_consent: bool = Field(
+        ..., description="The owner of the selected likeness authorizes its use."
+    )
+    disclosure_enabled: bool = Field(
+        ..., description="A visible AI-altered-video disclosure is enabled."
+    )
+    mode: Literal["face_swap_live"] = "face_swap_live"
 
 
 class SessionResponse(BaseModel):
-    session_token: str
+    session_token: str | None
     status: Literal["ready", "engine_unavailable"]
     message: str
     processed_video_available: bool
@@ -61,17 +64,24 @@ async def health() -> dict:
 
 @app.get("/api/capabilities")
 async def capabilities() -> dict:
-    live_ready = ENGINE_READY and INFERENCE_ADAPTER_AVAILABLE
+    live_ready = ENGINE_CONFIGURED and INFERENCE_ADAPTER_AVAILABLE
+    if live_ready:
+        engine_status = "ready"
+    elif ENGINE_CONFIGURED:
+        engine_status = "configured_without_adapter"
+    else:
+        engine_status = "not_installed"
+
     return {
-        "full_body_live": live_ready,
-        "engine_status": ("ready" if live_ready else "configured_without_adapter" if ENGINE_READY else "not_installed"),
+        "face_swap_live": live_ready,
+        "engine_status": engine_status,
         "recorded_video": False,
-        "transport": "WebRTC-compatible processed-video track (planned)",
+        "transport": "not_implemented",
         "stores_camera_frames": False,
         "note": (
-            "A tested inference adapter is installed and configured."
+            "A licensed, tested face-swap inference adapter is connected."
             if live_ready
-            else "This is setup scaffolding only. No face/body replacement is performed."
+            else "Scaffolding only: no face replacement or live video transport is implemented."
         ),
     }
 
@@ -81,23 +91,25 @@ async def create_session(
     request: SessionRequest,
     x_session_token: str | None = Header(default=None),
 ) -> SessionResponse:
-    # A client-provided token is not accepted as proof of consent; explicit
-    # per-session consent flags and disclosure are required for this prototype.
+    # Consent flags are a prototype gate, not proof of identity or authorization.
     if not request.source_person_consent or not request.likeness_owner_consent:
         raise HTTPException(status_code=403, detail="Consent from both people is required.")
     if not request.disclosure_enabled:
         raise HTTPException(status_code=403, detail="Visible AI-altered-video disclosure is required.")
-    if not (ENGINE_READY and INFERENCE_ADAPTER_AVAILABLE):
+
+    # Do not issue a session token while there is no working inference service.
+    if not (ENGINE_CONFIGURED and INFERENCE_ADAPTER_AVAILABLE):
         return SessionResponse(
-            session_token=secrets.token_urlsafe(24),
+            session_token=None,
             status="engine_unavailable",
-            message="Consent checks passed, but the full-body inference engine is not installed.",
+            message="Consent checks passed, but the face-swap inference engine is not installed.",
             processed_video_available=False,
         )
-    # Do not claim readiness until a concrete inference adapter is connected.
+
+    # Readiness remains false until an adapter is actually registered and tested.
     return SessionResponse(
-        session_token=secrets.token_urlsafe(24),
+        session_token=None,
         status="engine_unavailable",
-        message="Engine flag is set, but no inference adapter is connected yet.",
+        message="No inference adapter is connected; live processing is unavailable.",
         processed_video_available=False,
     )
