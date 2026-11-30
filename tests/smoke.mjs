@@ -380,7 +380,7 @@ for (const item of required) {
   assert.ok(html.includes(item), `Missing required app feature: ${item}`);
 }
 
-assert.match(html, /smoothedPoseLandmarks = null;\\s*clearBodySegmentationMask\\(\\);/,
+assert.match(html, /smoothedPoseLandmarks = null;\s*clearBodySegmentationMask\(\);/,
   "Stopping pose tracking must reset the smoothed landmarks and clear the segmentation mask.");
 
 assert.ok(!html.includes("neuralSwapModule.probe") && !html.includes("typeof loadedModule.probe"),
