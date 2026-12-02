@@ -2059,9 +2059,9 @@
       let cpuFallback = false;
       const userAgent = navigator.userAgent || "Unknown browser";
       const isAndroid = /Android/i.test(userAgent);
-      const isAndroidWebView = isAndroid && (/\\bwv\\b/i.test(userAgent) || Boolean(window.Capacitor));
+      const isAndroidWebView = isAndroid && (/\bwv\b/i.test(userAgent) || Boolean(window.Capacitor));
       const runtimeLabel = isAndroidWebView ? "Android WebView" : isAndroid ? "Android browser" : "Browser";
-      const chromeMatch = userAgent.match(/Chrome\\/([\\d.]+)/);
+      const chromeMatch = userAgent.match(/Chrome\/([\d.]+)/);
       const chromeLabel = chromeMatch ? "Chrome " + chromeMatch[1] : "browser engine not identified";
       const trackProcessorAvailable = typeof window.MediaStreamTrackProcessor === "function";
       const trackGeneratorAvailable = typeof window.MediaStreamTrackGenerator === "function";
@@ -2142,7 +2142,7 @@
         const models = {
           landmarker:{url:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",sha256:KNOWN_SHA256.landmarker},
           swapperFp16:{url:"https://huggingface.co/facefusion/models-3.0.0/resolve/main/inswapper_128_fp16.onnx",sha256:KNOWN_SHA256.swapperFp16},
-          swapperFp32:{url:"https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/inswapper_128.onnx",sha256:KNOWN_SHA256.swapperFp32},
+          swapperFp32:{url:"https://huggingface.co/facefusion/models-3.0.0/resolve/main/inswapper_128.onnx",sha256:KNOWN_SHA256.swapperFp32},
           arcface:{url:"https://huggingface.co/ApacheOne/insightface/resolve/main/insightface/models/buffalo_l/w600k_r50.onnx",sha256:KNOWN_SHA256.arcface},
           segmenter:{url:"https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite",sha256:KNOWN_SHA256.segmenter}
         };
