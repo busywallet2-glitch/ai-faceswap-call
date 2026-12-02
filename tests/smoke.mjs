@@ -344,7 +344,7 @@ const required = [
   "Processed video frame received.",
   "The neural engine produced no decoded frame within ",
   "await withTimeout(neuralOutputVideo.play(), 15000",
-  "neuralSwap.process(sessionStream.getVideoTracks()[0]",
+  "neuralSwap.process(cameraVideoTrack)",
   "sender.replaceTrack(track)",
   "aiConsent.checked = false",
   "id=\"engineConsole\"",
