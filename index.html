@@ -2135,7 +2135,7 @@
         aiEngineStats.textContent = "WebGPU: " + (caps.webgpu && caps.webgpu.available ? "available" : "not available") + " · WebNN: " + (caps.webnn ? "available" : "not available");
         aiEngineStatus.textContent = cpuFallback
           ? isAndroidWebView
-            ? "This Android WebView exposes no WebGPU or WebNN accelerator. The CPU/WASM fallback may be too slow for live calls. Open the same web app in an updated Chrome browser to check whether this device exposes WebGPU."
+            ? "This Android WebView exposes no WebGPU or WebNN accelerator. Trying the library\u2019s CPU/WASM fallback; it may be too slow for live calls. Open the same web app in an updated Chrome browser to check whether this device exposes WebGPU."
             : "No WebGPU/WebNN accelerator detected. Trying the CPU/WASM fallback; it may be too slow for live calls. Keep this page open while the engine tests the first frame."
           : "GPU acceleration is available. Loading neural models. The first download can be several hundred MB; keep this page open on a stable connection.";
         if (cpuFallback) aiEngineStats.textContent += " · CPU/WASM mode can be very slow on phones.";
