@@ -541,6 +541,7 @@
     <progress id="aiProgress" max="1" value="0" hidden></progress>
     <p id="aiEngineStatus" class="hint" role="status">Start the camera, upload one clear authorized face photo, and confirm permission to start the live AI swap.</p>
     <p id="aiEngineStats" class="hint" aria-live="polite">GPU support and real inference speed will be checked when you start the engine.</p>
+    <p id="aiCompatibilityStatus" class="hint" role="status">Browser and device compatibility will be checked when you start the AI engine.</p>
     <p class="hint">Model code and weights have separate licence terms. This integration is for personal, non-commercial use unless you obtain the required commercial permissions. On phones without WebGPU, live neural swapping may be unavailable or too slow.</p>
   </div>
   <div class="panel">
@@ -937,6 +938,7 @@
     const aiProgress = document.getElementById("aiProgress");
     const aiEngineStatus = document.getElementById("aiEngineStatus");
     const aiEngineStats = document.getElementById("aiEngineStats");
+    const aiCompatibilityStatus = document.getElementById("aiCompatibilityStatus");
 
     function setCameraPlaceholder(message) {
       cameraPlaceholder.textContent = message;
@@ -976,6 +978,7 @@
     let translationRequestToken = 0;
     let neuralSwap = null;
     let neuralSwapTrack = null;
+    let neuralSwapTrackCleanup = null;
     let neuralSwapModule = null;
     let neuralSwapStarting = false;
     // Invalidates in-flight model loads when the user stops the engine, camera, or source face.
@@ -1878,6 +1881,138 @@
       speechSynthesis.speak(utterance);
     }
 
+    async function createCanvasNeuralTrack(sourceTrack, maxFps = 15) {
+      if (!neuralSwap || !sourceTrack || sourceTrack.readyState !== "live") {
+        throw new Error("A live camera track is required for the compatibility video path.");
+      }
+      const sourceVideo = document.createElement("video");
+      sourceVideo.muted = true;
+      sourceVideo.playsInline = true;
+      sourceVideo.srcObject = new MediaStream([sourceTrack]);
+      try {
+        await sourceVideo.play();
+        await withTimeout(new Promise((resolve, reject) => {
+          if (sourceVideo.readyState >= 2 && sourceVideo.videoWidth > 0) return resolve();
+          sourceVideo.addEventListener("loadeddata", resolve, {once:true});
+          sourceVideo.addEventListener("error", () => reject(new Error("The camera frames could not be decoded for the compatibility video path.")), {once:true});
+        }), 12000, "The camera did not provide a decoded frame for the compatibility video path.");
+      } catch (error) {
+        sourceVideo.pause();
+        sourceVideo.srcObject = null;
+        throw error;
+      }
+
+      const outputCanvas = document.createElement("canvas");
+      outputCanvas.width = sourceVideo.videoWidth;
+      outputCanvas.height = sourceVideo.videoHeight;
+      const outputContext = outputCanvas.getContext("2d", {alpha:false});
+      if (!outputContext || typeof outputCanvas.captureStream !== "function") {
+        sourceVideo.pause();
+        sourceVideo.srcObject = null;
+        throw new Error("This browser does not support the 2D canvas video-output fallback.");
+      }
+      const outputStream = outputCanvas.captureStream(30);
+      const outputTrack = outputStream.getVideoTracks()[0];
+      if (!outputTrack) {
+        sourceVideo.pause();
+        sourceVideo.srcObject = null;
+        outputStream.getTracks().forEach(track => track.stop());
+        throw new Error("The browser did not create a video track for the compatibility output.");
+      }
+
+      let disposed = false;
+      let processing = false;
+      let callbackHandle = null;
+      let timerHandle = null;
+      let lastFrameTime = -Infinity;
+      let firstFrameSettled = false;
+      let resolveFirstFrame;
+      let rejectFirstFrame;
+      const frameInterval = 1000 / Math.max(1, Math.min(20, maxFps));
+      const firstFramePromise = new Promise((resolve, reject) => {
+        resolveFirstFrame = resolve;
+        rejectFirstFrame = reject;
+      });
+      const failFirstFrame = error => {
+        if (firstFrameSettled) return;
+        firstFrameSettled = true;
+        rejectFirstFrame(error);
+      };
+      const cleanup = () => {
+        if (disposed) return;
+        disposed = true;
+        if (callbackHandle !== null && typeof sourceVideo.cancelVideoFrameCallback === "function") {
+          try { sourceVideo.cancelVideoFrameCallback(callbackHandle); } catch (_) {}
+        }
+        if (timerHandle !== null) clearTimeout(timerHandle);
+        sourceTrack.removeEventListener("ended", onSourceEnded);
+        sourceVideo.pause();
+        sourceVideo.srcObject = null;
+        outputStream.getTracks().forEach(track => track.stop());
+      };
+      const onSourceEnded = () => {
+        failFirstFrame(new Error("The camera ended while the compatibility video path was running."));
+        cleanup();
+      };
+      const schedule = () => {
+        if (disposed) return;
+        if (typeof sourceVideo.requestVideoFrameCallback === "function") {
+          callbackHandle = sourceVideo.requestVideoFrameCallback(now => {
+            callbackHandle = null;
+            void renderFrame(now);
+          });
+        } else {
+          timerHandle = setTimeout(() => {
+            timerHandle = null;
+            void renderFrame(performance.now());
+          }, frameInterval);
+        }
+      };
+      const renderFrame = async timestamp => {
+        if (disposed) return;
+        const now = Number.isFinite(timestamp) ? timestamp : performance.now();
+        if (sourceVideo.readyState < 2 || processing || now - lastFrameTime < frameInterval) {
+          schedule();
+          return;
+        }
+        processing = true;
+        lastFrameTime = now;
+        try {
+          if (outputCanvas.width !== sourceVideo.videoWidth || outputCanvas.height !== sourceVideo.videoHeight) {
+            outputCanvas.width = sourceVideo.videoWidth;
+            outputCanvas.height = sourceVideo.videoHeight;
+          }
+          const bitmap = await neuralSwap.processFrame(sourceVideo, now);
+          try {
+            if (disposed) return;
+            outputContext.drawImage(bitmap, 0, 0, outputCanvas.width, outputCanvas.height);
+            if (!firstFrameSettled) {
+              firstFrameSettled = true;
+              resolveFirstFrame(outputTrack);
+            }
+          } finally {
+            if (bitmap && typeof bitmap.close === "function") bitmap.close();
+          }
+        } catch (error) {
+          if (!firstFrameSettled) failFirstFrame(error);
+          else console.warn("A compatibility face-swap frame was skipped.", error);
+        } finally {
+          processing = false;
+          schedule();
+        }
+      };
+
+      sourceTrack.addEventListener("ended", onSourceEnded, {once:true});
+      schedule();
+      try {
+        await withTimeout(firstFramePromise, 45000, "The compatibility video path did not produce a processed face frame within 45 seconds.");
+        return {track:outputTrack, cleanup};
+      } catch (error) {
+        cleanup();
+        throw error;
+      }
+    }
+
     function waitForNeuralVideoFrame(timeoutMs = 15000) {
       return new Promise((resolve, reject) => {
         const track = neuralSwapTrack;
@@ -1922,6 +2057,20 @@
       const isCurrentStart = () => startToken === neuralSwapStartToken && cameraStream === sessionStream && uploadedFace === sourceFace;
       let candidateEngine = null;
       let cpuFallback = false;
+      const userAgent = navigator.userAgent || "Unknown browser";
+      const isAndroid = /Android/i.test(userAgent);
+      const isAndroidWebView = isAndroid && (/\\bwv\\b/i.test(userAgent) || Boolean(window.Capacitor));
+      const runtimeLabel = isAndroidWebView ? "Android WebView" : isAndroid ? "Android browser" : "Browser";
+      const chromeMatch = userAgent.match(/Chrome\\/([\\d.]+)/);
+      const chromeLabel = chromeMatch ? "Chrome " + chromeMatch[1] : "browser engine not identified";
+      const trackProcessorAvailable = typeof window.MediaStreamTrackProcessor === "function";
+      const trackGeneratorAvailable = typeof window.MediaStreamTrackGenerator === "function";
+      const nativeTrackTransformAvailable = trackProcessorAvailable && trackGeneratorAvailable;
+      let bitmapRendererAvailable = false;
+      try { bitmapRendererAvailable = Boolean(document.createElement("canvas").getContext("bitmaprenderer")); } catch (_) {}
+      const canvasCaptureAvailable = typeof HTMLCanvasElement !== "undefined" &&
+        typeof HTMLCanvasElement.prototype.captureStream === "function";
+      const useCanvas2DFallback = !nativeTrackTransformAvailable && !bitmapRendererAvailable;
       neuralSwapStarting = true; startAIButton.disabled = true; aiProgress.hidden = false; aiProgress.value = 0;
       aiEngineStatus.textContent = "Checking browser GPU support…";
       try {
@@ -1969,18 +2118,31 @@
           webgpu: { available: webgpuAvailable },
           webnn: Boolean(navigator.ml)
         };
+        aiCompatibilityStatus.textContent = [
+          runtimeLabel,
+          chromeLabel,
+          "secure context " + (window.isSecureContext ? "yes" : "no"),
+          "WebGPU " + (webgpuAvailable ? "available" : "unavailable"),
+          "WebNN " + (caps.webnn ? "available" : "unavailable"),
+          "TrackProcessor " + (trackProcessorAvailable ? "available" : "unavailable"),
+          "TrackGenerator " + (trackGeneratorAvailable ? "available" : "unavailable"),
+          "bitmaprenderer " + (bitmapRendererAvailable ? "available" : "unavailable"),
+          "canvas capture " + (canvasCaptureAvailable ? "available" : "unavailable")
+        ].join(" · ");
         if (!isCurrentStart()) return;
         const acceleratedBackendAvailable = Boolean((caps.webgpu && caps.webgpu.available) || caps.webnn);
         cpuFallback = !acceleratedBackendAvailable;
         aiEngineStats.textContent = "WebGPU: " + (caps.webgpu && caps.webgpu.available ? "available" : "not available") + " · WebNN: " + (caps.webnn ? "available" : "not available");
         aiEngineStatus.textContent = cpuFallback
-          ? "No WebGPU/WebNN accelerator detected. Trying the library's CPU/WASM fallback. Face updates may take several seconds; keep this page open while it loads."
-          : "GPU acceleration is available. Loading neural models. The first download can be around 300 MB; keep this page open on a stable connection.";
+          ? isAndroidWebView
+            ? "This Android WebView exposes no WebGPU or WebNN accelerator. The CPU/WASM fallback may be too slow for live calls. Open the same web app in an updated Chrome browser to check whether this device exposes WebGPU."
+            : "No WebGPU/WebNN accelerator detected. Trying the CPU/WASM fallback; it may be too slow for live calls. Keep this page open while the engine tests the first frame."
+          : "GPU acceleration is available. Loading neural models. The first download can be several hundred MB; keep this page open on a stable connection.";
         if (cpuFallback) aiEngineStats.textContent += " · CPU/WASM mode can be very slow on phones.";
         const models = {
           landmarker:{url:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",sha256:KNOWN_SHA256.landmarker},
-          swapperFp16:{url:"https://github.com/facefusion/facefusion-assets/releases/download/models/inswapper_128_fp16.onnx",sha256:KNOWN_SHA256.swapperFp16},
-          swapperFp32:{url:"https://github.com/facefusion/facefusion-assets/releases/download/models/inswapper_128.onnx",sha256:KNOWN_SHA256.swapperFp32},
+          swapperFp16:{url:"https://huggingface.co/facefusion/models-3.0.0/resolve/main/inswapper_128_fp16.onnx",sha256:KNOWN_SHA256.swapperFp16},
+          swapperFp32:{url:"https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/inswapper_128.onnx",sha256:KNOWN_SHA256.swapperFp32},
           arcface:{url:"https://huggingface.co/ApacheOne/insightface/resolve/main/insightface/models/buffalo_l/w600k_r50.onnx",sha256:KNOWN_SHA256.arcface},
           segmenter:{url:"https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite",sha256:KNOWN_SHA256.segmenter}
         };
@@ -2011,7 +2173,20 @@
         if (selectedFace.preview) selectedFace.preview.close();
         aiEngineStats.textContent = qualityNotes.length ? "Portrait quality warning: " + qualityNotes.join(", ") + ". Use sharp, evenly lit photos with the face clearly visible." : "Portrait quality check passed.";
         if (faceAngleImages.length) aiEngineStats.textContent += " · " + faceAngleImages.length + " extra angle view(s) loaded.";
-        // Let the engine schedule inference at the fastest sustainable device rate.\n        // It drops stale frames and composites the latest face between fresh swaps.\n        neuralSwapTrack = neuralSwap.process(sessionStream.getVideoTracks()[0]);
+        // Let the engine schedule inference at the fastest sustainable device rate.\n        // It drops stale frames and composites the latest face between fresh swaps.\n        const cameraVideoTrack = sessionStream.getVideoTracks()[0];
+        if (useCanvas2DFallback) {
+          aiEngineStatus.textContent = "Using the 2D canvas compatibility path for this browser's video APIs…";
+          const compatibleOutput = await createCanvasNeuralTrack(cameraVideoTrack, 15);
+          if (!isCurrentStart()) {
+            compatibleOutput.cleanup();
+            return;
+          }
+          neuralSwapTrack = compatibleOutput.track;
+          neuralSwapTrackCleanup = compatibleOutput.cleanup;
+          aiCompatibilityStatus.textContent += " · 2D canvas compatibility path enabled (up to 15 processed frames/s)";
+        } else {
+          neuralSwapTrack = neuralSwap.process(cameraVideoTrack);
+        }
         if (!neuralSwapTrack || neuralSwapTrack.kind !== "video" || neuralSwapTrack.readyState !== "live") {
           throw new Error("The neural engine did not return a live video track.");
         }
@@ -2024,6 +2199,10 @@
           throw new Error("The neural output track opened but did not produce a decoded video frame. The original camera is still available.");
         }
         neuralSwapTrack.addEventListener("ended", () => {
+          if (neuralSwapTrackCleanup) {
+            try { neuralSwapTrackCleanup(); } catch (_) {}
+            neuralSwapTrackCleanup = null;
+          }
           neuralOutputVideo.pause();
           neuralOutputVideo.srcObject = null;
           syncAlteredDisclosure();
@@ -2044,7 +2223,12 @@
         if (!isCurrentStart()) return;
         console.error("Neural face engine could not start.",error);
         aiEngineStatus.textContent = "Neural engine unavailable: "+(error && error.message ? error.message : "Check browser support, model access, and connection.");
-        if(neuralSwapTrack) neuralSwapTrack.stop(); neuralSwapTrack=null;
+        if (neuralSwapTrackCleanup) {
+          try { neuralSwapTrackCleanup(); } catch (_) {}
+          neuralSwapTrackCleanup = null;
+        }
+        if (neuralSwapTrack) neuralSwapTrack.stop();
+        neuralSwapTrack = null;
         neuralOutputVideo.pause(); neuralOutputVideo.srcObject = null;
         if(neuralSwap){try{neuralSwap.dispose();}catch(_){} } neuralSwap=null;
       } finally {
@@ -2061,7 +2245,11 @@
       neuralSwapStartToken += 1;
       neuralSwapStarting = false;
       aiProgress.hidden = true;
-      if(neuralSwapTrack) neuralSwapTrack.stop();
+      if (neuralSwapTrackCleanup) {
+        try { neuralSwapTrackCleanup(); } catch (_) {}
+        neuralSwapTrackCleanup = null;
+      }
+      if (neuralSwapTrack) neuralSwapTrack.stop();
       neuralSwapTrack=null;
       neuralOutputVideo.pause();
       neuralOutputVideo.srcObject=null;
