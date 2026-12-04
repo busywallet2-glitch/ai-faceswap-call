@@ -330,6 +330,9 @@
     window.addEventListener("busywallet:camera-stopped", () => {
       if (providerSession) stopFullPerson("Camera stopped; full-body session ended.");
     });
+    window.addEventListener("busywallet:call-ended", () => {
+      if (providerSession) stopFullPerson("Call ended; full-body session stopped to prevent further billing.");
+    });
     window.addEventListener("pagehide", () => {
       if (providerSession && sessionToken) {
         fetch(apiBase + "/api/full-person/sessions/" + encodeURIComponent(providerSession) + "/stop", {method:"POST", headers:{"X-Session-Token":sessionToken,"X-App-Access-Code":$("fullPersonAccessCode").value.trim()}, keepalive:true}).catch(() => {});
