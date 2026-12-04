@@ -185,14 +185,26 @@ async def capabilities(x_app_access_code: str | None = Header(default=None)) -> 
             "transport": "xmax_web_sdk",
             "note": str(exc.detail),
         }
-    available = contract.get("available") is True
     sdk = contract.get("sdk") or {}
+    features = contract.get("features") or {}
     billing = contract.get("billing") or {}
+    available = (
+        contract.get("available") is True
+        and contract.get("contract") == "realtime-video-model-4"
+        and sdk.get("package") == "@xmaxai/web-sdk"
+        and str(sdk.get("version")) == "1.1.5"
+        and sdk.get("environment") == "global"
+        and sdk.get("realtime_model") == "x2_1"
+        and features.get("transport") == "xmax_web_sdk"
+    )
+    status = "ready" if available else (
+        "model_unavailable" if contract.get("available") is not True else "sdk_contract_mismatch"
+    )
     return {
         "face_swap_live": False,
         "full_person_live": available,
         "full_person_processing": available,
-        "full_person_status": "ready" if available else "model_unavailable",
+        "full_person_status": status,
         "provider": "BodySwapr",
         "transport": "xmax_web_sdk",
         "sdk_version": sdk.get("version"),
@@ -200,7 +212,7 @@ async def capabilities(x_app_access_code: str | None = Header(default=None)) -> 
         "credits_per_second": billing.get("credits_per_second"),
         "billing_mode": billing.get("mode"),
         "stores_camera_frames": False,
-        "note": "BodySwapr full-body contract is available." if available else "The full-body model is not enabled for this BodySwapr account right now.",
+        "note": "BodySwapr full-body model and SDK contract are compatible." if available else ("The full-body model is not enabled for this BodySwapr account right now." if contract.get("available") is not True else "BodySwapr returned an unexpected SDK contract. Full-body mode is disabled until the integration is updated."),
     }
 
 
