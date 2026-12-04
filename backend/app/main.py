@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 APP_VERSION = "0.4.0"
 BODYSWAPR_BASE = "https://api.bodyswapr.com"
 BODYSWAPR_API_KEY = os.getenv("BODYSWAPR_API_KEY", "").strip()
+BUSYWALLET_APP_ACCESS_CODE = os.getenv("BUSYWALLET_APP_ACCESS_CODE", "").strip()
 ENGINE_CONFIGURED = os.getenv("FACE_SWAP_ENGINE_READY", "false").lower() == "true"
 INFERENCE_ADAPTER_AVAILABLE = False
 ALLOWED_ORIGINS = [
@@ -39,7 +40,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type", "X-Session-Token"],
+    allow_headers=["Content-Type", "X-Session-Token", "X-App-Access-Code"],
 )
 
 
@@ -75,6 +76,14 @@ class HeartbeatRequest(BaseModel):
     sdk_state: str = Field(min_length=1, max_length=80)
     realtime_session_id: str | None = Field(default=None, max_length=160)
     output_sample: OutputSample
+
+
+def _require_app_access(access_code: str | None) -> None:
+    import hmac
+    if not BUSYWALLET_APP_ACCESS_CODE:
+        raise HTTPException(status_code=503, detail="Set BUSYWALLET_APP_ACCESS_CODE in the backend environment before enabling the private beta.")
+    if not access_code or not hmac.compare_digest(access_code, BUSYWALLET_APP_ACCESS_CODE):
+        raise HTTPException(status_code=403, detail="The private app access code is incorrect.")
 
 
 def _require_api_key() -> str:
@@ -150,7 +159,8 @@ async def health() -> dict:
 
 
 @app.get("/api/capabilities")
-async def capabilities() -> dict:
+async def capabilities(x_app_access_code: str | None = Header(default=None)) -> dict:
+    _require_app_access(x_app_access_code)
     if not BODYSWAPR_API_KEY:
         return {
             "face_swap_live": False,
@@ -195,7 +205,8 @@ async def capabilities() -> dict:
 
 
 @app.post("/api/sessions")
-async def create_session(request: SessionRequest) -> dict:
+async def create_session(request: SessionRequest, x_app_access_code: str | None = Header(default=None)) -> dict:
+    _require_app_access(x_app_access_code)
     if not request.source_person_consent or not request.likeness_owner_consent:
         raise HTTPException(status_code=403, detail="Consent from both people is required.")
     if not request.disclosure_enabled:
@@ -234,7 +245,9 @@ async def heartbeat(
     body: HeartbeatRequest,
     session_id: str = Path(pattern=r"^[A-Za-z0-9_-]{10,128}$"),
     x_session_token: str | None = Header(default=None),
+    x_app_access_code: str | None = Header(default=None),
 ) -> dict:
+    _require_app_access(x_app_access_code)
     _authorize_session(session_id, x_session_token)
     payload = body.model_dump(exclude_none=True)
     return await _provider_request(
