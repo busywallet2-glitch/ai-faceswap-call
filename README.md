@@ -23,6 +23,10 @@ The current neural demo depends on non-commercial components and must not be sol
 
 # Busywallet AI Face Swap & Live Call Prototype
 
+## Full-person replacement foundation
+
+A separate Full-person replacement panel and backend capability contract have been added. The panel requires consent from the camera subject and likeness owner, and keeps an AI-altered-video disclosure enabled. It checks a separately deployed API and will remain unavailable until a licensed full-person inference adapter is installed and tested. This update does **not** turn the existing face-only model into a body replacement model and does not claim that full-body live processing is working. See [FULL_PERSON_ENGINE_PLAN.md](FULL_PERSON_ENGINE_PLAN.md) for the required model, transport and release gates.
+
 **Live demo:** https://busywallet2-glitch.github.io/ai-faceswap-call/  
 **Source code:** https://github.com/busywallet2-glitch/ai-faceswap-call
 
@@ -63,7 +67,7 @@ This is an **experimental prototype, not a finished or production-ready face-swa
 - The browser-inswapper library is licensed under PolyForm Noncommercial 1.0.0, and the InsightFace model weights have separate non-commercial research restrictions. Do not use this prototype commercially unless you obtain the required permissions and licences.
 - The neural replacement is experimental and not guaranteed photorealistic. It depends on source-photo quality, pose, lighting, browser support, and GPU performance. The first run downloads several hundred MB of model files. CPU/WASM fallback is not suitable for live performance on most devices.
 - The neural model has not been end-to-end verified on the user's Android phone or across supported desktop GPUs. GitHub source checks do not prove live inference works in a particular browser.
-- Face replacement still affects the face only. The pose and segmentation overlays track/visualize the visible person but do not replace the whole body, clothing, or identity; the framing guide is only a positioning aid.
+- The existing live neural replacement still affects the face only. The new full-person panel is setup/status scaffolding; it does not perform full-body synthesis. Pose and segmentation overlays remain diagnostics, not identity replacement. A licensed full-person inference model and live processing transport are still missing.
 - The voice presets are EQ/texture effects. They do **not** perform true pitch/formant conversion, gender conversion, or identity cloning. Local speech previews are not the caller's live microphone voice.
 - Do not clone or imitate a real person's identifiable voice without that person's explicit permission. Celebrity names are not provided as cloned voice presets.
 - Speech recognition depends on browser support and may use browser-managed online services. Translation sends recognized text to MyMemory. Avoid confidential conversations and review third-party privacy terms.
@@ -122,4 +126,4 @@ Desktop integration is the practical next platform step. See [DESKTOP_INTEGRATIO
 
 ## Project status
 
-**Prototype stage — premium interface plus an experimental GPU neural face-swap integration. The source code is committed, but successful live inference has not yet been verified on the user's device. Browser calling and text translation remain experimental. Not ready for production or WhatsApp/Signal camera integration.**
+**Prototype stage — premium interface, experimental GPU neural face-swap integration, and a full-person backend contract/status panel. Full-person inference is not installed. The source code is committed, but successful live inference has not yet been verified on the user's device. Browser calling and text translation remain experimental. Not ready for production or WhatsApp/Signal camera integration.**

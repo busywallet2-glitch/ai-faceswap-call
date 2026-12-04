@@ -4,6 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const fullPersonScript = readFileSync(new URL("../full-person-studio.js", import.meta.url), "utf8");
+assert.ok(html.includes('href="./full-person-studio.css"'), "The full-person dashboard stylesheet must be loaded.");
+assert.ok(html.includes('src="./full-person-studio.js"'), "The full-person dashboard module must be loaded.");
+assert.ok(fullPersonScript.includes('mode:"full_person_live"'), "The full-person panel must request the dedicated API mode.");
+assert.ok(fullPersonScript.includes('data.full_person_live === true'), "The full-person panel must check backend capability before enabling setup.");
+assert.ok(fullPersonScript.includes("AI-ALTERED VIDEO"), "The full-person panel must retain a visible synthetic-media disclosure.");
+const fullPersonSyntaxPath = join(tmpdir(), `busywallet-full-person-${process.pid}.mjs`);
+writeFileSync(fullPersonSyntaxPath, fullPersonScript, "utf8");
+const fullPersonSyntaxCheck = spawnSync(process.execPath, ["--check", fullPersonSyntaxPath], { encoding: "utf8" });
+unlinkSync(fullPersonSyntaxPath);
+assert.equal(fullPersonSyntaxCheck.status, 0,
+  `The full-person dashboard script must parse as valid JavaScript.\\n${fullPersonSyntaxCheck.stderr || fullPersonSyntaxCheck.stdout}`);
 
 const manifest = JSON.parse(readFileSync(new URL("../manifest.webmanifest", import.meta.url), "utf8"));
 assert.equal(manifest.name, "Busywallet AI Face Swap Studio");
