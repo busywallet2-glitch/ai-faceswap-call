@@ -13,6 +13,16 @@ This service is a small authenticated proxy between the static Busywallet web ap
    - `ALLOWED_ORIGINS`: `https://busywallet2-glitch.github.io` (add any other exact trusted origins if needed).
 5. Enter the deployed backend URL and private app access code in the Full-person replacement panel.
 
+## One-click Render deployment
+
+1. Push this repository branch to GitHub and open the repository in Render's Blueprint deployment flow: https://render.com/deploy
+2. Select this repository and the `render.yaml` Blueprint.
+3. In Render's environment setup, enter `BODYSWAPR_API_KEY` and create a separate strong `BUSYWALLET_APP_ACCESS_CODE`. Keep both as secret environment variables.
+4. Deploy the service. Render will build `backend/Dockerfile` and check `/health`.
+5. Copy the deployed HTTPS service URL into the Busywallet full-person panel, along with the app access code.
+
+Do not put the BodySwapr key into GitHub, the frontend, a public issue, or a chat message. The BodySwapr API key is shown only once when created; if it is lost, create a replacement key and revoke the old one.
+
 ## Run locally
 
 Requires Python 3.11+.
