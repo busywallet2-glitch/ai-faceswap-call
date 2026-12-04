@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: busywallet-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: BODYSWAPR_API_KEY
+        sync: false
+      - key: BUSYWALLET_APP_ACCESS_CODE
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://busywallet2-glitch.github.io
