@@ -56,6 +56,32 @@ def test_session_rejects_missing_consent_or_disclosure(monkeypatch, changes):
     assert response.status_code == 403
 
 
+def test_capabilities_rejects_unexpected_sdk_contract(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    monkeypatch.setattr(main, "BODYSWAPR_API_KEY", "server-only-test-key")
+
+    async def fake_provider_request(method, path, **kwargs):
+        return {
+            "success": True,
+            "contract": "realtime-video-model-4",
+            "available": True,
+            "features": {"transport": "xmax_web_sdk"},
+            "sdk": {
+                "package": "@xmaxai/web-sdk",
+                "version": "2.0.0",
+                "environment": "global",
+                "realtime_model": "x2_1",
+            },
+            "billing": {"credits_per_second": 10, "mode": "verified_output_only"},
+        }
+
+    monkeypatch.setattr(main, "_provider_request", fake_provider_request)
+    response = client.get("/api/capabilities", headers=ACCESS)
+    assert response.status_code == 200
+    assert response.json()["full_person_live"] is False
+    assert response.json()["full_person_status"] == "sdk_contract_mismatch"
+
+
 def test_session_requires_body_swapr_api_key(monkeypatch):
     monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
     monkeypatch.setattr(main, "BODYSWAPR_API_KEY", "")
