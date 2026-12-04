@@ -208,6 +208,20 @@
       }, 3000);
     };
     let state = {connectionState:"Idle",sessionID:null};
+    const validateReferenceImage = async file => {
+      if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 10 * 1024 * 1024) {
+        throw new Error("Choose a JPG, PNG or WebP full-body image under 10 MB.");
+      }
+      if (typeof createImageBitmap !== "function") throw new Error("This browser cannot validate the reference image dimensions.");
+      const bitmap = await createImageBitmap(file);
+      try {
+        const shortest = Math.min(bitmap.width, bitmap.height);
+        const longest = Math.max(bitmap.width, bitmap.height);
+        if (shortest < 256 || longest > 4096) {
+          throw new Error("The reference image must be at least 256 px on its shortest side and no more than 4096 px on its longest side.");
+        }
+      } finally { bitmap.close?.(); }
+    };
     const startFullPerson = async () => {
       if (starting || providerSession) return;
       starting = true;
@@ -216,6 +230,7 @@
         apiBase = getApiBase();
         const reference = fileInput.files && fileInput.files[0];
         if (!reference) throw new Error("Select a full-body reference image first.");
+        await validateReferenceImage(reference);
         if (!$("fullPersonSourceConsent").checked || !$("fullPersonLikenessConsent").checked || !$("fullPersonDisclosure").checked) {
           throw new Error("Both consent confirmations and the visible AI disclosure are required.");
         }
