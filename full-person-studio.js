@@ -60,6 +60,7 @@
     let frameCount = 0;
     let frameCallbackActive = false;
     let outputCanvasStream = null;
+    let inputCloneTrack = null;
     let outputRenderFrame = null;
     let starting = false;
     let stopping = false;
@@ -131,6 +132,8 @@
       outputRenderFrame = null;
       if (outputCanvasStream) outputCanvasStream.getTracks().forEach(track => track.stop());
       outputCanvasStream = null;
+      if (inputCloneTrack && inputCloneTrack.readyState !== "ended") inputCloneTrack.stop();
+      inputCloneTrack = null;
       if (manager) { try { await manager.close(); } catch (_) {} }
       manager = null;
       if (view) { try { view.detach(); } catch (_) {} }
@@ -278,6 +281,7 @@
         });
         if (!stored?.url) throw new Error("The SDK did not return a reference-image URL.");
         const clonedTrack = cameraTrack.clone();
+        inputCloneTrack = clonedTrack;
         const settings = clonedTrack.getSettings();
         const localStream = await manager.createExternalVideoStream({
           videoTrack:clonedTrack,
