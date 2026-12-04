@@ -167,13 +167,15 @@
       const bytes = new Uint8Array(pixels);
       let binary = "";
       for (let i=0;i<bytes.length;i+=0x8000) binary += String.fromCharCode(...bytes.subarray(i, i+0x8000));
-      return {
+      const sample = {
         rgba:btoa(binary),
         view_width:Math.round(rect.width), view_height:Math.round(rect.height),
         video_width:video.videoWidth, video_height:video.videoHeight,
         playing:!video.paused && !video.ended && video.readyState>=2,
         frames_since_last_sample:frameCount
       };
+      frameCount = 0;
+      return sample;
     };
     const startHeartbeat = video => {
       frameCount = 0;
@@ -278,7 +280,6 @@
         });
         if (!remote?.videoTrack) throw new Error("The full-body service did not return a video track.");
         view.track = remote.videoTrack;
-        window.dispatchEvent(new CustomEvent("busywallet:full-person-track", {detail:{track:remote.videoTrack}}));
         const outputVideo = view.element.querySelector("video");
         if (!outputVideo) throw new Error("The BodySwapr output view did not expose its video element.");
         outputVideo.playsInline = true;
