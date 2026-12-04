@@ -10,6 +10,14 @@ assert.ok(html.includes('src="./full-person-studio.js"'), "The full-person dashb
 assert.ok(fullPersonScript.includes('mode:"full_person_live"'), "The full-person panel must request the dedicated API mode.");
 assert.ok(fullPersonScript.includes('data.full_person_live === true'), "The full-person panel must check backend capability before enabling setup.");
 assert.ok(fullPersonScript.includes("AI-ALTERED VIDEO"), "The full-person panel must retain a visible synthetic-media disclosure.");
+assert.ok(fullPersonScript.includes("@xmaxai/web-sdk@1.1.5"), "The full-body panel must load the documented BodySwapr SDK version.");
+assert.ok(fullPersonScript.includes("createExternalVideoStream"), "The camera stream must be connected to the full-body SDK.");
+assert.ok(fullPersonScript.includes("startGeneration"), "The SDK must start realtime generation.");
+assert.ok(fullPersonScript.includes("/heartbeat"), "The client must send provider output-proof heartbeats.");
+assert.ok(fullPersonScript.includes("busywallet:full-person-track"), "The transformed track must be bridged into the existing call engine.");
+assert.ok(fullPersonScript.includes("X-App-Access-Code"), "The private beta access code must be sent to the backend.");
+assert.ok(html.includes("busywallet:full-person-track"), "The PeerJS call path must accept the transformed video track.");
+
 const fullPersonSyntaxPath = join(tmpdir(), `busywallet-full-person-${process.pid}.mjs`);
 writeFileSync(fullPersonSyntaxPath, fullPersonScript, "utf8");
 const fullPersonSyntaxCheck = spawnSync(process.execPath, ["--check", fullPersonSyntaxPath], { encoding: "utf8" });
