@@ -31,7 +31,7 @@ The full-person studio now integrates the documented BodySwapr Realtime Video Mo
 
 ## Full-person replacement foundation
 
-A separate Full-person replacement panel and backend capability contract have been added. The panel requires consent from the camera subject and likeness owner, and keeps an AI-altered-video disclosure enabled. It checks a separately deployed API and will remain unavailable until a licensed full-person inference adapter is installed and tested. This update does **not** turn the existing face-only model into a body replacement model and does not claim that full-body live processing is working. See [FULL_PERSON_ENGINE_PLAN.md](FULL_PERSON_ENGINE_PLAN.md) for the required model, transport and release gates.
+Full-person live mode is now wired to BodySwapr's Realtime Video Model 4 browser SDK and backend session API. It requires a separately deployed backend, approved BodySwapr API access, model availability, credits, and private environment secrets. The outgoing full-body video track is connected to the existing PeerJS call sender and carries a visible AI-altered disclosure. The integration still requires live account and two-device Android verification before production release. See [FULL_PERSON_ENGINE_PLAN.md](FULL_PERSON_ENGINE_PLAN.md) and [backend/README.md](backend/README.md).
 
 **Live demo:** https://busywallet2-glitch.github.io/ai-faceswap-call/  
 **Source code:** https://github.com/busywallet2-glitch/ai-faceswap-call
