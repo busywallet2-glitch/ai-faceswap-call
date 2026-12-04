@@ -985,6 +985,17 @@
     // Invalidates in-flight model loads when the user stops the engine, camera, or source face.
     let neuralSwapStartToken = 0;
     let processedVideoMode = null;
+    let fullPersonOutboundTrack = null;
+
+    window.addEventListener("busywallet:full-person-track", event => {
+      fullPersonOutboundTrack = event.detail?.track || null;
+      if (activeCall) syncActiveCallTracks();
+      if (fullPersonOutboundTrack) callStatus.textContent = "AI-altered full-body video is now being sent to the other caller.";
+      else if (activeCall) callStatus.textContent = "Full-body mode stopped. The normal processed camera output has been restored.";
+    });
+    window.addEventListener("busywallet:camera-stopped", () => {
+      fullPersonOutboundTrack = null;
+    });
 
     function withTimeout(promise, milliseconds, message) {
       let timeoutId;
@@ -2325,9 +2336,10 @@
       if (!connection || !processedStream) return;
       const senders = connection.getSenders();
       for (const track of processedStream.getTracks()) {
-        const sender = senders.find(item => item.track && item.track.kind === track.kind);
-        if (sender && sender.track !== track) {
-          try { await sender.replaceTrack(track); }
+        const outgoingTrack = track.kind === "video" && fullPersonOutboundTrack ? fullPersonOutboundTrack : track;
+        const sender = senders.find(item => item.track && item.track.kind === outgoingTrack.kind);
+        if (sender && sender.track !== outgoingTrack) {
+          try { await sender.replaceTrack(outgoingTrack); }
           catch (_) { callStatus.textContent = "Output changed. Reconnect the call to use the new camera track."; }
         }
       }
@@ -2353,10 +2365,14 @@
         callStatus.textContent = "Microphone disconnected while preparing the call. Restart the camera and allow microphone access.";
         return null;
       }
+      if (fullPersonOutboundTrack) {
+        return new MediaStream([fullPersonOutboundTrack, ...processedStream.getAudioTracks()]);
+      }
       return processedStream;
     }
 
     function closeActiveCall() {
+      window.dispatchEvent(new CustomEvent("busywallet:call-ended"));
       if (activeCall) {
         try { activeCall.close(); } catch (_) {}
       }
@@ -2523,7 +2539,7 @@
     }
 
     function toggleCallCamera() {
-      const tracks = processedStream?.getVideoTracks() || [];
+      const tracks = [...(processedStream?.getVideoTracks() || []), ...(fullPersonOutboundTrack ? [fullPersonOutboundTrack] : [])];
       if (!tracks.length) return;
       const enable = tracks.some(track => track.enabled === false);
       tracks.forEach(track => { track.enabled = enable; });
@@ -2540,6 +2556,7 @@
     }
 
     function stopCamera() {
+      window.dispatchEvent(new CustomEvent("busywallet:camera-stopped"));
       cameraStartToken += 1;
       neuralSwapStartToken += 1;
       neuralSwapStarting = false;

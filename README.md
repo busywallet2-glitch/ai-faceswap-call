@@ -23,9 +23,15 @@ The current neural demo depends on non-commercial components and must not be sol
 
 # Busywallet AI Face Swap & Live Call Prototype
 
+## Full-person replacement — BodySwapr integration
+
+The full-person studio now integrates the documented BodySwapr Realtime Video Model 4 browser SDK flow. The browser obtains a short-lived session credential from the backend, uploads the authorized full-body reference through the SDK, processes the camera stream, displays the result, and routes the disclosed output track into the existing PeerJS call sender. The backend proxies contract checks, session creation, output-proof heartbeats, status, stop, and recovery while keeping the permanent BodySwapr API key server-side. Deployment and private-beta setup are documented in [backend/README.md](backend/README.md).
+
+**Not yet production-verified:** the backend must be deployed and configured with an approved BodySwapr API key, app access code, and available model. The SDK must be tested with the account and on Android Chrome; automated tests cannot establish visual quality or live-call latency.
+
 ## Full-person replacement foundation
 
-A separate Full-person replacement panel and backend capability contract have been added. The panel requires consent from the camera subject and likeness owner, and keeps an AI-altered-video disclosure enabled. It checks a separately deployed API and will remain unavailable until a licensed full-person inference adapter is installed and tested. This update does **not** turn the existing face-only model into a body replacement model and does not claim that full-body live processing is working. See [FULL_PERSON_ENGINE_PLAN.md](FULL_PERSON_ENGINE_PLAN.md) for the required model, transport and release gates.
+Full-person live mode is now wired to BodySwapr's Realtime Video Model 4 browser SDK and backend session API. It requires a separately deployed backend, approved BodySwapr API access, model availability, credits, and private environment secrets. The outgoing full-body video track is connected to the existing PeerJS call sender and carries a visible AI-altered disclosure. The integration still requires live account and two-device Android verification before production release. See [FULL_PERSON_ENGINE_PLAN.md](FULL_PERSON_ENGINE_PLAN.md) and [backend/README.md](backend/README.md).
 
 **Live demo:** https://busywallet2-glitch.github.io/ai-faceswap-call/  
 **Source code:** https://github.com/busywallet2-glitch/ai-faceswap-call

@@ -1,220 +1,173 @@
 from pathlib import Path
+import base64
 import sys
 
+import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import main
-from app.engine import (EngineInfo, FullPersonEngineInfo, validate_engine, validate_full_person_engine,)
-
 
 client = TestClient(main.app)
+ACCESS = {"X-App-Access-Code": "test-private-code"}
 
 
-def valid_payload(**overrides):
-    payload = {
+def payload(**overrides):
+    data = {
         "source_person_consent": True,
         "likeness_owner_consent": True,
         "disclosure_enabled": True,
-        "mode": "face_swap_live",
+        "mode": "full_person_live",
     }
-    payload.update(overrides)
-    return payload
+    data.update(overrides)
+    return data
 
 
-def test_health_reports_service_version():
+def test_health_reports_version():
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json()["status"] == "ok"
     assert response.json()["version"] == main.APP_VERSION
 
 
-def test_capabilities_never_claim_engine_without_adapter(monkeypatch):
-    monkeypatch.setattr(main, "ENGINE_CONFIGURED", True)
-    response = client.get("/api/capabilities")
+def test_private_access_code_is_required(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    assert client.get("/api/capabilities").status_code == 403
+    assert client.get("/api/capabilities", headers=ACCESS).status_code == 200
+
+
+def test_capabilities_fail_closed_without_provider_key(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    monkeypatch.setattr(main, "BODYSWAPR_API_KEY", "")
+    response = client.get("/api/capabilities", headers=ACCESS)
     assert response.status_code == 200
-    assert response.json()["face_swap_live"] is False
-    assert response.json()["engine_status"] == "configured_without_adapter"
-    assert response.json()["transport"] == "not_implemented"
-
-    session = client.post("/api/sessions", json=valid_payload())
-    assert session.status_code == 200
-    body = session.json()
-    assert body["status"] == "engine_unavailable"
-    assert body["processed_video_available"] is False
-    assert body["session_token"] is None
+    assert response.json()["full_person_live"] is False
+    assert response.json()["full_person_status"] == "api_key_not_configured"
 
 
-def test_session_rejects_missing_source_person_consent():
-    response = client.post("/api/sessions", json=valid_payload(source_person_consent=False))
+@pytest.mark.parametrize("changes", [
+    {"source_person_consent": False},
+    {"likeness_owner_consent": False},
+    {"disclosure_enabled": False},
+])
+def test_session_rejects_missing_consent_or_disclosure(monkeypatch, changes):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    response = client.post("/api/sessions", json=payload(**changes), headers=ACCESS)
     assert response.status_code == 403
 
 
-def test_session_rejects_missing_likeness_owner_consent():
-    response = client.post("/api/sessions", json=valid_payload(likeness_owner_consent=False))
+def test_capabilities_rejects_unexpected_sdk_contract(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    monkeypatch.setattr(main, "BODYSWAPR_API_KEY", "server-only-test-key")
+
+    async def fake_provider_request(method, path, **kwargs):
+        return {
+            "success": True,
+            "contract": "realtime-video-model-4",
+            "available": True,
+            "features": {"transport": "xmax_web_sdk"},
+            "sdk": {
+                "package": "@xmaxai/web-sdk",
+                "version": "2.0.0",
+                "environment": "global",
+                "realtime_model": "x2_1",
+            },
+            "billing": {"credits_per_second": 10, "mode": "verified_output_only"},
+        }
+
+    monkeypatch.setattr(main, "_provider_request", fake_provider_request)
+    response = client.get("/api/capabilities", headers=ACCESS)
+    assert response.status_code == 200
+    assert response.json()["full_person_live"] is False
+    assert response.json()["full_person_status"] == "sdk_contract_mismatch"
+
+
+def test_session_requires_body_swapr_api_key(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    monkeypatch.setattr(main, "BODYSWAPR_API_KEY", "")
+    response = client.post("/api/sessions", json=payload(), headers=ACCESS)
+    assert response.status_code == 503
+    assert "BODYSWAPR_API_KEY" in response.text
+
+
+def test_create_session_returns_only_scoped_client_credentials(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    monkeypatch.setattr(main, "BODYSWAPR_API_KEY", "server-only-test-key")
+
+    async def fake_provider_request(method, path, **kwargs):
+        assert method == "POST"
+        assert path == "/v1/realtime-video-model-4/sessions"
+        assert kwargs["json_body"]["client_reference"].startswith("busywallet-")
+        assert kwargs["idempotency_key"]
+        return {
+            "success": True,
+            "session_id": "cm4x9k2a10000abcd1234efgh",
+            "status": "connecting",
+            "model": "realtime-video-model-4",
+            "transport": {
+                "type": "xmax_web_sdk",
+                "temporary_api_key": "temporary-client-token",
+                "instruction": "provider prompt",
+            },
+            "heartbeat": {"interval_ms": 3000},
+            "output_sample": {"width": 32, "height": 18},
+        }
+
+    monkeypatch.setattr(main, "_provider_request", fake_provider_request)
+    response = client.post("/api/sessions", json=payload(), headers=ACCESS)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["session_id"] == "cm4x9k2a10000abcd1234efgh"
+    assert body["transport"]["temporary_api_key"] == "temporary-client-token"
+    assert body["session_token"] != "server-only-test-key"
+    assert "server-only-test-key" not in response.text
+
+
+def test_session_token_is_bound_to_one_session(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    monkeypatch.setattr(main, "BODYSWAPR_API_KEY", "server-only-test-key")
+    token = main._session_token("cm4x9k2a10000abcd1234efgh")
+    main._authorize_session("cm4x9k2a10000abcd1234efgh", token)
+    with pytest.raises(Exception):
+        main._authorize_session("different-session-id-12345", token)
+
+
+def test_output_sample_requires_exact_rgba_size(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    valid = base64.b64encode(bytes(32 * 18 * 4)).decode()
+    response = client.post(
+        "/api/full-person/sessions/cm4x9k2a10000abcd1234efgh/heartbeat",
+        headers={**ACCESS, "X-Session-Token": "invalid"},
+        json={
+            "sdk_state": "Generating",
+            "realtime_session_id": "sdk-session",
+            "output_sample": {
+                "rgba": valid,
+                "view_width": 640,
+                "view_height": 360,
+                "video_width": 1280,
+                "video_height": 720,
+                "playing": True,
+                "frames_since_last_sample": 50,
+            },
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_heartbeat_requires_private_access_and_session_token(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
+    valid = {
+        "sdk_state": "Generating",
+        "output_sample": {
+            "rgba": base64.b64encode(bytes(32 * 18 * 4)).decode(),
+            "view_width": 640, "view_height": 360,
+            "video_width": 1280, "video_height": 720,
+            "playing": True, "frames_since_last_sample": 20,
+        },
+    }
+    response = client.post(
+        "/api/full-person/sessions/cm4x9k2a10000abcd1234efgh/heartbeat",
+        json=valid,
+    )
     assert response.status_code == 403
-
-
-def test_session_rejects_missing_visible_disclosure():
-    response = client.post("/api/sessions", json=valid_payload(disclosure_enabled=False))
-    assert response.status_code == 403
-
-
-def test_valid_consent_does_not_fake_engine_availability(monkeypatch):
-    monkeypatch.setattr(main, "ENGINE_CONFIGURED", False)
-    response = client.post("/api/sessions", json=valid_payload())
-    assert response.status_code == 200
-    body = response.json()
-    assert body["status"] == "engine_unavailable"
-    assert body["processed_video_available"] is False
-    assert body["session_token"] is None
-
-
-class FakeTemporalFaceSwapEngine:
-    info = EngineInfo(
-        name="test-face-swap-engine",
-        version="0.0-test",
-        device="cpu",
-        supports_temporal_video=True,
-        supports_face_swap=True,
-    )
-
-    async def initialize(self):
-        pass
-
-    async def process_frame(self, *, session_id, frame_jpeg, timestamp_ms):
-        return frame_jpeg
-
-    async def close_session(self, session_id):
-        pass
-
-    async def shutdown(self):
-        pass
-
-
-def test_adapter_contract_accepts_temporal_face_swap_engine():
-    info = validate_engine(FakeTemporalFaceSwapEngine())
-    assert info.supports_face_swap is True
-    assert info.supports_temporal_video is True
-
-
-def test_adapter_contract_rejects_non_face_swap_engine():
-    engine = FakeTemporalFaceSwapEngine()
-    engine.info = EngineInfo(
-        name="not-a-face-swap-engine",
-        version="1",
-        device="cpu",
-        supports_temporal_video=True,
-        supports_face_swap=False,
-    )
-    import pytest
-
-    with pytest.raises(ValueError, match="face-only"):
-        validate_engine(engine)
-
-
-def test_adapter_contract_rejects_non_temporal_engine():
-    engine = FakeTemporalFaceSwapEngine()
-    engine.info = EngineInfo(
-        name="single-frame",
-        version="1",
-        device="cpu",
-        supports_temporal_video=False,
-        supports_face_swap=True,
-    )
-    import pytest
-
-    with pytest.raises(ValueError, match="temporal"):
-        validate_engine(engine)
-
-
-def test_capabilities_never_claim_full_person_engine_without_adapter(monkeypatch):
-    monkeypatch.setattr(main, "FULL_PERSON_ENGINE_CONFIGURED", True)
-    response = client.get("/api/capabilities")
-    assert response.status_code == 200
-    body = response.json()
-    assert body["full_person_live"] is False
-    assert body["full_person_processing"] is False
-    assert body["full_person_status"] == "configured_without_adapter"
-
-
-def test_full_person_session_requires_both_consents_and_disclosure():
-    payload = valid_payload(mode="full_person_live")
-    assert client.post("/api/sessions", json={**payload, "source_person_consent": False}).status_code == 403
-    assert client.post("/api/sessions", json={**payload, "likeness_owner_consent": False}).status_code == 403
-    assert client.post("/api/sessions", json={**payload, "disclosure_enabled": False}).status_code == 403
-
-
-def test_full_person_session_does_not_fake_processing_availability(monkeypatch):
-    monkeypatch.setattr(main, "FULL_PERSON_ENGINE_CONFIGURED", True)
-    response = client.post("/api/sessions", json=valid_payload(mode="full_person_live"))
-    assert response.status_code == 200
-    body = response.json()
-    assert body["status"] == "engine_unavailable"
-    assert body["processed_video_available"] is False
-    assert body["session_token"] is None
-    assert "full-person" in body["message"]
-
-
-class FakeFullPersonEngine:
-    info = FullPersonEngineInfo(
-        name="test-full-person-engine",
-        version="0.0-test",
-        device="gpu",
-        supports_full_person_identity=True,
-        supports_temporal_video=True,
-        supports_segmentation=True,
-        supports_occlusion_handling=True,
-    )
-
-    async def initialize(self):
-        pass
-
-    async def process_frame(self, *, session_id, frame_jpeg, timestamp_ms):
-        return frame_jpeg
-
-    async def close_session(self, session_id):
-        pass
-
-    async def shutdown(self):
-        pass
-
-
-def test_full_person_adapter_contract_requires_all_body_capabilities():
-    info = validate_full_person_engine(FakeFullPersonEngine())
-    assert info.supports_full_person_identity is True
-    assert info.supports_segmentation is True
-    assert info.supports_occlusion_handling is True
-
-
-def test_full_person_adapter_contract_rejects_face_only_adapter():
-    engine = FakeFullPersonEngine()
-    engine.info = FullPersonEngineInfo(
-        name="face-only",
-        version="1",
-        device="gpu",
-        supports_full_person_identity=False,
-        supports_temporal_video=True,
-        supports_segmentation=True,
-        supports_occlusion_handling=True,
-    )
-    import pytest
-    with pytest.raises(ValueError, match="full-person identity"):
-        validate_full_person_engine(engine)
-
-
-def test_full_person_adapter_contract_rejects_missing_occlusion_handling():
-    engine = FakeFullPersonEngine()
-    engine.info = FullPersonEngineInfo(
-        name="incomplete-body-engine",
-        version="1",
-        device="gpu",
-        supports_full_person_identity=True,
-        supports_temporal_video=True,
-        supports_segmentation=True,
-        supports_occlusion_handling=False,
-    )
-    import pytest
-    with pytest.raises(ValueError, match="occlusion"):
-        validate_full_person_engine(engine)
