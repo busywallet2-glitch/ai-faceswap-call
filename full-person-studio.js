@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const SDK_URL = "https://esm.sh/@xmaxai/web-sdk@1.1.5";
+  const SDK_URL = "https://cdn.jsdelivr.net/npm/@xmaxai/web-sdk@1.1.5/+esm";
   const mount = () => {
     if (document.getElementById("fullPersonLab")) return;
     const workspace = document.querySelector(".workspace-grid");
