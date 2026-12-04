@@ -365,7 +365,7 @@ const required = [
   "The neural engine produced no decoded frame within ",
   "await withTimeout(neuralOutputVideo.play(), 15000",
   "neuralSwap.process(cameraVideoTrack)",
-  "sender.replaceTrack(track)",
+  "sender.replaceTrack(outgoingTrack)",
   "aiConsent.checked = false",
   "id=\"engineConsole\"",
   "id=\"swapModel\"",
