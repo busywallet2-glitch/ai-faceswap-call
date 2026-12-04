@@ -260,7 +260,9 @@ async def heartbeat(
 async def session_status(
     session_id: str = Path(pattern=r"^[A-Za-z0-9_-]{10,128}$"),
     x_session_token: str | None = Header(default=None),
+    x_app_access_code: str | None = Header(default=None),
 ) -> dict:
+    _require_app_access(x_app_access_code)
     _authorize_session(session_id, x_session_token)
     return await _provider_request("GET", f"/v1/realtime-video-model-4/sessions/{session_id}")
 
@@ -269,7 +271,9 @@ async def session_status(
 async def stop_session(
     session_id: str = Path(pattern=r"^[A-Za-z0-9_-]{10,128}$"),
     x_session_token: str | None = Header(default=None),
+    x_app_access_code: str | None = Header(default=None),
 ) -> dict:
+    _require_app_access(x_app_access_code)
     _authorize_session(session_id, x_session_token)
     return await _provider_request("POST", f"/v1/realtime-video-model-4/sessions/{session_id}/stop")
 
@@ -278,6 +282,8 @@ async def stop_session(
 async def recover_session(
     session_id: str = Path(pattern=r"^[A-Za-z0-9_-]{10,128}$"),
     x_session_token: str | None = Header(default=None),
+    x_app_access_code: str | None = Header(default=None),
 ) -> dict:
+    _require_app_access(x_app_access_code)
     _authorize_session(session_id, x_session_token)
     return await _provider_request("POST", f"/v1/realtime-video-model-4/sessions/{session_id}/recover")
