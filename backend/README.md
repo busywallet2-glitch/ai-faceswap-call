@@ -1,68 +1,64 @@
-# Face-only live replacement backend (foundation)
+# Busywallet backend — BodySwapr full-body realtime bridge
 
-This folder contains the API foundation for Busywallet AI Face Swap. It is **not a working face-swap engine**. The service currently exposes health and capability endpoints plus consent checks. It does not replace faces, process live frames, or return a video track.
+This service is a small authenticated proxy between the static Busywallet web app and BodySwapr's **Realtime Video Model 4 - Full Body API**. BodySwapr's browser SDK performs the realtime transformation; this backend keeps the permanent BodySwapr API key private and controls session creation, heartbeat/output proof, status, stop, and recovery.
 
-## Product scope
+## Required account setup
 
-The intended feature is face-only identity replacement during a live camera/video call. The source person's body, clothing, pose, and background must remain unchanged. This backend is not intended to perform full-body identity replacement.
+1. Create a BodySwapr account and request/obtain API access approval.
+2. Create an API key in the BodySwapr app and add credits. The API key is shown only once.
+3. Check that **Realtime Video Model 4 - Full Body** is available to the account. The backend's contract endpoint performs this check without starting a paid session.
+4. Deploy this backend over HTTPS and set these environment variables in the hosting provider's private secrets panel:
+   - `BODYSWAPR_API_KEY`: permanent BodySwapr key. Server only; never put it in GitHub Pages or browser code.
+   - `BUSYWALLET_APP_ACCESS_CODE`: a separate private access code for this private beta. Enter it in the Busywallet studio's access-code field.
+   - `ALLOWED_ORIGINS`: `https://busywallet2-glitch.github.io` (add any other exact trusted origins if needed).
+5. Enter the deployed backend URL and private app access code in the Full-person replacement panel.
 
 ## Run locally
 
-Requires Python 3.10+.
+Requires Python 3.11+.
 
 ```bash
 cd backend
 python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+BODYSWAPR_API_KEY=your-server-key BUSYWALLET_APP_ACCESS_CODE=your-private-code ALLOWED_ORIGINS=http://localhost:8000 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Check:
-- `GET http://127.0.0.1:8000/health`
-- `GET http://127.0.0.1:8000/api/capabilities`
+## Docker deployment
 
-The API intentionally reports `face_swap_live: false`. Setting `FACE_SWAP_ENGINE_READY=true` does not install an adapter or enable inference.
-
-## Required live pipeline
-
-1. The user starts the camera and receives a clear camera-permission prompt.
-2. The source person explicitly consents to live processing.
-3. The likeness owner explicitly authorizes use of the selected face.
-4. A visible AI-altered-video disclosure remains on throughout the call.
-5. An authenticated, encrypted transport sends frames to a licensed inference worker.
-6. The worker replaces only the face and preserves the source body, clothing, pose, and scene.
-7. The processed video track is returned and attached to the existing WebRTC call.
-8. Session state is cleared when the call ends; camera frames are not retained by default.
-
-Consent flags in this prototype are not identity verification or proof of authorization.
-
-## Current limitations and release gates
-
-- No model weights or inference implementation are included.
-- No WebSocket/WebRTC frame-processing endpoint exists.
-- No processed video track is produced.
-- No authentication, session expiry, rate limiting, or production abuse controls are implemented.
-- The API must not be exposed publicly as a camera-processing service until those controls and TLS are in place.
-- Do not bundle or use InsightFace/InSwapper assets in a paid release without written commercial authorization covering this exact product and distribution method.
-- The engine-ready environment flag is informational only; the code keeps adapter availability false.
-
-## Engine adapter contract
-
-`app/engine.py` defines `FaceSwapEngine`. A real adapter must identify the model, version, and device; support face-only replacement and temporal continuity; process timestamped frames with isolated per-session state; and release that state when the session closes.
-
-The contract is not an inference implementation. It must only be connected after the model and all dependencies have appropriate commercial rights, and after physical-device and end-to-end call tests pass.
-
-## Tests
-
-From the `backend` directory:
+From the repository root:
 
 ```bash
-pip install -r requirements-dev.txt
-pytest -q
+docker build -f backend/Dockerfile -t busywallet-api .
+docker run --rm -p 8000:8000 -e BODYSWAPR_API_KEY -e BUSYWALLET_APP_ACCESS_CODE -e ALLOWED_ORIGINS busywallet-api
 ```
 
-Tests verify the API foundation and adapter contract. They do not verify model quality, GPU inference, live video transport, or real-time performance.
+Configure the three environment variables in the host's secret/configuration panel. Do not add real keys to Dockerfiles, workflow files, or repository variables that are exposed to client builds.
+
+## API routes
+
+- `GET /health`: liveness check.
+- `GET /api/capabilities`: authenticated BodySwapr contract check; free and does not create a session.
+- `POST /api/sessions`: consent-gated BodySwapr session creation. Only the temporary session key and session token are returned to the browser.
+- `POST /api/full-person/sessions/{session_id}/heartbeat`: validates output sample and proxies the required 3-second heartbeat.
+- `GET /api/full-person/sessions/{session_id}`: session status.
+- `POST /api/full-person/sessions/{session_id}/stop`: stops and settles the session.
+- `POST /api/full-person/sessions/{session_id}/recover`: recovers an orphaned session.
+
+Every route except health requires `X-App-Access-Code`; lifecycle routes additionally require the session-bound `X-Session-Token`. The token is HMAC-signed using the server-side BodySwapr key and is bound to one session. The permanent key is never returned to the client.
+
+## Billing and privacy
+
+BodySwapr documents verified-output-only billing. Session creation alone does not charge; the provider reserves credits after it confirms a minimum span of valid transformed output. The browser sends a 32×18 RGBA sample every 3 seconds. BodySwapr determines billable time, credits used, and refunds; Busywallet does not estimate or override billing. See the official [BodySwapr developer documentation](https://bodyswapr.com/developers).
+
+The reference image is uploaded from the browser through the official SDK storage service. The Busywallet backend does not receive camera frames or reference-image bytes. Do not use a reference image or camera feed without informed permission. The outgoing call video includes a persistent AI-altered disclosure.
+
+## Deployment and release limitations
+
+- This backend must be deployed separately; GitHub Pages serves only the frontend.
+- The account's API access and model availability must be approved by BodySwapr. A valid key alone does not guarantee the full-body model is enabled.
+- The client SDK is loaded as the documented version `@xmaxai/web-sdk@1.1.5`; verify the SDK package/CDN distribution and browser support during staging.
+- The private access code is a private-beta gate, not a complete multi-user identity or billing system. Do not expose a public commercial service until user authentication, per-user quotas, abuse controls, privacy disclosures, and support procedures are added.
+- End-to-end testing on Android Chrome with two actual call participants is still required. Automated tests validate API contracts, not visual quality, latency, or model output quality.
