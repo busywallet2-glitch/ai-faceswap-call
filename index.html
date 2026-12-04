@@ -2372,6 +2372,7 @@
     }
 
     function closeActiveCall() {
+      window.dispatchEvent(new CustomEvent("busywallet:call-ended"));
       if (activeCall) {
         try { activeCall.close(); } catch (_) {}
       }
@@ -2538,7 +2539,7 @@
     }
 
     function toggleCallCamera() {
-      const tracks = processedStream?.getVideoTracks() || [];
+      const tracks = [...(processedStream?.getVideoTracks() || []), ...(fullPersonOutboundTrack ? [fullPersonOutboundTrack] : [])];
       if (!tracks.length) return;
       const enable = tracks.some(track => track.enabled === false);
       tracks.forEach(track => { track.enabled = enable; });
