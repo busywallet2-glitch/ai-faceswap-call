@@ -1,5 +1,5 @@
-const CACHE_NAME = "busywallet-studio-shell-v1";
-const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "busywallet-studio-shell-v2";
+const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./full-person-studio.css", "./full-person-studio.js"];
 
 self.addEventListener("install", event => {
   event.waitUntil(
