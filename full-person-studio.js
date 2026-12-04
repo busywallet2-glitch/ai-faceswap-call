@@ -31,6 +31,8 @@
           <p>BodySwapr session creation, billing, heartbeat and stop are handled by the secured backend. The permanent API key is never sent to this page.</p>
           <label for="fullPersonApiBase">Backend API URL</label>
           <input id="fullPersonApiBase" class="full-person-api" type="url" inputmode="url" placeholder="https://your-backend-host.example">
+          <label for="fullPersonAccessCode">Private app access code</label>
+          <input id="fullPersonAccessCode" class="full-person-api" type="password" autocomplete="off" placeholder="Enter the private access code configured on your backend">
           <div id="fullPersonEngineStatus" class="full-person-status" role="status" aria-live="polite" data-state="pending">Check your BodySwapr connection.</div>
           <div class="full-person-meter"><span><strong>Full-body model</strong>Realtime Video Model 4</span><span><strong>Billing</strong>Verified output only</span><span><strong>Call output</strong>PeerJS track bridge</span></div>
           <div class="full-person-actions"><button id="fullPersonCheckButton" type="button">Check connection</button><button id="fullPersonPrepareButton" type="button" disabled>Start full-body mode</button><button id="fullPersonStopButton" type="button" disabled>Stop full-body mode</button></div>
@@ -57,6 +59,8 @@
     let heartbeatTimer = null;
     let frameCount = 0;
     let frameCallbackActive = false;
+    let outputCanvasStream = null;
+    let outputRenderFrame = null;
     let starting = false;
     let stopping = false;
     const setStatus = (message, state = "pending") => {
@@ -72,7 +76,7 @@
       return url.toString().replace(/\/$/, "");
     };
     const api = async (path, options = {}) => {
-      const headers = {Accept:"application/json", ...(options.headers || {})};
+      const headers = {Accept:"application/json", "X-App-Access-Code":$("fullPersonAccessCode").value.trim(), ...(options.headers || {})};
       if (sessionToken) headers["X-Session-Token"] = sessionToken;
       if (options.body) headers["Content-Type"] = "application/json";
       const response = await fetch(apiBase + path, {...options, headers, cache:"no-store"});
@@ -123,6 +127,10 @@
     };
     const stopLocalClient = async () => {
       stopHeartbeat();
+      if (outputRenderFrame) cancelAnimationFrame(outputRenderFrame);
+      outputRenderFrame = null;
+      if (outputCanvasStream) outputCanvasStream.getTracks().forEach(track => track.stop());
+      outputCanvasStream = null;
       if (manager) { try { await manager.close(); } catch (_) {} }
       manager = null;
       if (view) { try { view.detach(); } catch (_) {} }
@@ -276,6 +284,36 @@
         outputVideo.playsInline = true;
         outputVideo.muted = true;
         await outputVideo.play();
+        if (outputVideo.readyState < 2) {
+          await new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error("No transformed video frame arrived within 20 seconds.")), 20000);
+            outputVideo.addEventListener("loadeddata", () => { clearTimeout(timeout); resolve(); }, {once:true});
+            outputVideo.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("The transformed video could not be decoded.")); }, {once:true});
+          });
+        }
+        const outputCanvas = document.createElement("canvas");
+        outputCanvas.width = outputVideo.videoWidth || 1280;
+        outputCanvas.height = outputVideo.videoHeight || 720;
+        const outputContext = outputCanvas.getContext("2d", {alpha:false});
+        if (!outputContext || typeof outputCanvas.captureStream !== "function") throw new Error("This browser cannot create a disclosed outgoing video track.");
+        outputCanvasStream = outputCanvas.captureStream(30);
+        const renderOutput = () => {
+          if (!outputCanvasStream || !outputVideo || outputVideo.readyState < 2) {
+            if (outputCanvasStream) outputRenderFrame = requestAnimationFrame(renderOutput);
+            return;
+          }
+          outputContext.drawImage(outputVideo, 0, 0, outputCanvas.width, outputCanvas.height);
+          outputContext.fillStyle = "rgba(125, 20, 25, 0.92)";
+          outputContext.fillRect(18, 18, 248, 42);
+          outputContext.fillStyle = "#ffffff";
+          outputContext.font = "900 20px system-ui, sans-serif";
+          outputContext.fillText("AI-ALTERED VIDEO", 30, 46);
+          outputRenderFrame = requestAnimationFrame(renderOutput);
+        };
+        renderOutput();
+        const disclosedTrack = outputCanvasStream.getVideoTracks()[0];
+        if (!disclosedTrack) throw new Error("The browser did not create the full-body output track.");
+        window.dispatchEvent(new CustomEvent("busywallet:full-person-track", {detail:{track:disclosedTrack}}));
         startHeartbeat(outputVideo);
         stopButton.disabled = false;
         setStatus("Full-body output is running. The AI-altered video is being shared on your active call.", "ready");
@@ -294,7 +332,7 @@
     });
     window.addEventListener("pagehide", () => {
       if (providerSession && sessionToken) {
-        navigator.sendBeacon?.(apiBase + "/api/full-person/sessions/" + encodeURIComponent(providerSession) + "/stop");
+        fetch(apiBase + "/api/full-person/sessions/" + encodeURIComponent(providerSession) + "/stop", {method:"POST", headers:{"X-Session-Token":sessionToken,"X-App-Access-Code":$("fullPersonAccessCode").value.trim()}, keepalive:true}).catch(() => {});
       }
       stopLocalClient();
       if (previewUrl) URL.revokeObjectURL(previewUrl);
