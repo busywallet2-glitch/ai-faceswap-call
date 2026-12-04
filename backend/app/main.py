@@ -12,10 +12,13 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 ENGINE_CONFIGURED = os.getenv("FACE_SWAP_ENGINE_READY", "false").lower() == "true"
 # This remains false until a real, licensed adapter is installed and tested.
 INFERENCE_ADAPTER_AVAILABLE = False
+FULL_PERSON_ENGINE_CONFIGURED = os.getenv("FULL_PERSON_ENGINE_READY", "false").lower() == "true"
+# Remains false until a licensed full-person adapter passes conformance and integration tests.
+FULL_PERSON_INFERENCE_ADAPTER_AVAILABLE = False
 ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:8000").split(",")
@@ -25,7 +28,7 @@ ALLOWED_ORIGINS = [
 app = FastAPI(
     title="Busywallet AI Face Swap API",
     version=APP_VERSION,
-    description="Face-only live replacement API foundation; inference is not installed.",
+    description="Consent-gated live replacement API foundation. Full-person inference is not installed.",
 )
 
 app.add_middleware(
@@ -47,7 +50,7 @@ class SessionRequest(BaseModel):
     disclosure_enabled: bool = Field(
         ..., description="A visible AI-altered-video disclosure is enabled."
     )
-    mode: Literal["face_swap_live"] = "face_swap_live"
+    mode: Literal["face_swap_live", "full_person_live"] = "face_swap_live"
 
 
 class SessionResponse(BaseModel):
@@ -72,16 +75,29 @@ async def capabilities() -> dict:
     else:
         engine_status = "not_installed"
 
+    full_person_ready = (
+        FULL_PERSON_ENGINE_CONFIGURED and FULL_PERSON_INFERENCE_ADAPTER_AVAILABLE
+    )
+    if full_person_ready:
+        full_person_status = "ready"
+    elif FULL_PERSON_ENGINE_CONFIGURED:
+        full_person_status = "configured_without_adapter"
+    else:
+        full_person_status = "not_installed"
+
     return {
         "face_swap_live": live_ready,
         "engine_status": engine_status,
+        "full_person_live": full_person_ready,
+        "full_person_processing": full_person_ready,
+        "full_person_status": full_person_status,
         "recorded_video": False,
         "transport": "not_implemented",
         "stores_camera_frames": False,
         "note": (
-            "A licensed, tested face-swap inference adapter is connected."
-            if live_ready
-            else "Scaffolding only: no face replacement or live video transport is implemented."
+            "No full-person inference adapter or live video transport is installed."
+            if not full_person_ready
+            else "A full-person adapter is configured; transport still requires validation."
         ),
     }
 
@@ -97,7 +113,26 @@ async def create_session(
     if not request.disclosure_enabled:
         raise HTTPException(status_code=403, detail="Visible AI-altered-video disclosure is required.")
 
-    # Do not issue a session token while there is no working inference service.
+    if request.mode == "full_person_live":
+        # A configuration flag alone must never advertise full-person inference.
+        if not (FULL_PERSON_ENGINE_CONFIGURED and FULL_PERSON_INFERENCE_ADAPTER_AVAILABLE):
+            return SessionResponse(
+                session_token=None,
+                status="engine_unavailable",
+                message=(
+                    "Consent checks passed, but a licensed, tested full-person "
+                    "inference adapter is not installed. No transformed stream was started."
+                ),
+                processed_video_available=False,
+            )
+        return SessionResponse(
+            session_token=None,
+            status="engine_unavailable",
+            message="The full-person adapter is not connected to the live video transport yet.",
+            processed_video_available=False,
+        )
+
+    # Do not issue a session token while there is no working face inference service.
     if not (ENGINE_CONFIGURED and INFERENCE_ADAPTER_AVAILABLE):
         return SessionResponse(
             session_token=None,
