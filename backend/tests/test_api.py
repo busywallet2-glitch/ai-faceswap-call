@@ -106,7 +106,8 @@ def test_session_token_is_bound_to_one_session(monkeypatch):
         main._authorize_session("different-session-id-12345", token)
 
 
-def test_output_sample_requires_exact_rgba_size():
+def test_output_sample_requires_exact_rgba_size(monkeypatch):
+    monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
     valid = base64.b64encode(bytes(32 * 18 * 4)).decode()
     response = client.post(
         "/api/full-person/sessions/cm4x9k2a10000abcd1234efgh/heartbeat",
@@ -130,7 +131,17 @@ def test_output_sample_requires_exact_rgba_size():
 
 def test_heartbeat_requires_private_access_and_session_token(monkeypatch):
     monkeypatch.setattr(main, "BUSYWALLET_APP_ACCESS_CODE", "test-private-code")
-    assert client.post(
+    valid = {
+        "sdk_state": "Generating",
+        "output_sample": {
+            "rgba": base64.b64encode(bytes(32 * 18 * 4)).decode(),
+            "view_width": 640, "view_height": 360,
+            "video_width": 1280, "video_height": 720,
+            "playing": True, "frames_since_last_sample": 20,
+        },
+    }
+    response = client.post(
         "/api/full-person/sessions/cm4x9k2a10000abcd1234efgh/heartbeat",
-        json={},
-    ).status_code == 403
+        json=valid,
+    )
+    assert response.status_code == 403
