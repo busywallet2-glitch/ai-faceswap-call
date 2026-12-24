@@ -12,3 +12,16 @@ services:
         sync: false
       - key: ALLOWED_ORIGINS
         value: https://busywallet2-glitch.github.io
+  - type: web
+    name: busywallet-voice-cloner
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile.voice
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: BUSYWALLET_APP_ACCESS_CODE
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://busywallet2-glitch.github.io
