@@ -29,6 +29,7 @@
     },
     "files": [
       "index.html",
+      "voice-studio.html",
       "manifest.webmanifest",
       "sw.js",
       "icon.svg",
