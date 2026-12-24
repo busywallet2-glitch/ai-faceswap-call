@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>BUSYWALLET AI — Voice Studio</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b1220;color:#edf2f7}
+*{box-sizing:border-box}body{margin:0;padding:24px;max-width:760px;margin:auto}
+header{padding:20px 0}h1{margin:0 0 8px;font-size:28px}p{color:#aebbd0;line-height:1.5}
+.card{background:#131f32;border:1px solid #2a3b55;border-radius:16px;padding:20px;margin:16px 0}
+label{display:block;font-weight:600;margin:14px 0 7px}input,textarea{width:100%;padding:12px;border-radius:9px;border:1px solid #40516b;background:#0d1727;color:white}
+textarea{min-height:110px;resize:vertical}button{padding:12px 16px;border:0;border-radius:9px;background:#6d8cff;color:#07101f;font-weight:700;margin-top:14px;width:100%}
+button:disabled{opacity:.5}small{color:#aebbd0}.status{margin-top:12px;white-space:pre-wrap;color:#b8d2ff}
+.row{display:flex;gap:10px;align-items:center}.row input{width:auto}
+</style></head>
+<body>
+<header><h1>BUSYWALLET AI Voice Studio</h1><p>Clone a voice with the owner's permission, then generate speech from text. Works in a mobile or desktop browser.</p></header>
+<section class="card">
+<h2>Connect your voice service</h2>
+<label for="api">Voice service URL</label><input id="api" type="url" placeholder="https://your-voice-service.onrender.com">
+<label for="access">App access code</label><input id="access" type="password" autocomplete="off" placeholder="Your private app access code">
+<small>Keep your ElevenLabs API key in Render secrets. Never enter it here.</small>
+</section>
+<section class="card">
+<h2>1. Create a voice clone</h2>
+<label for="name">Voice name</label><input id="name" maxlength="80" placeholder="e.g. My voice">
+<label for="audio">Voice recording</label><input id="audio" type="file" accept="audio/*">
+<p><small>Use a clear recording with one speaker and minimal background noise. Upload only a recording you own or have explicit permission to clone. Maximum 25 MB.</small></p>
+<label class="row"><input id="consent" type="checkbox"><span>I confirm the voice owner has explicitly authorized this voice clone.</span></label>
+<button id="clone">Create voice clone</button><div id="cloneStatus" class="status" role="status"></div>
+</section>
+<section class="card">
+<h2>2. Generate speech</h2>
+<label for="voiceId">Voice ID</label><input id="voiceId" placeholder="Automatically filled after cloning">
+<label for="text">Text to speak</label><textarea id="text" maxlength="5000" placeholder="Type what you want the cloned voice to say…"></textarea>
+<button id="speak">Generate speech</button><div id="speechStatus" class="status" role="status"></div>
+<audio id="player" controls style="width:100%;margin-top:14px;display:none"></audio>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+const base=()=>{const v=$('api').value.trim().replace(/\/$/,'');if(!/^https:\/\//.test(v))throw Error('Enter your HTTPS voice-service URL first.');return v};
+const headers=()=>({'X-App-Access-Code':$('access').value.trim()});
+$('clone').onclick=async()=>{const b=$('clone');b.disabled=true;$('cloneStatus').textContent='Creating voice clone…';try{
+if(!$('consent').checked)throw Error('Confirm voice-owner permission first.');
+const f=$('audio').files[0];if(!f)throw Error('Choose an audio recording.');
+if(f.size>25*1024*1024)throw Error('Recording exceeds 25 MB.');
+const r=await fetch(base()+'/api/voices/clone',{method:'POST',headers:{...headers(),'X-Voice-Owner-Consent':'true','X-Voice-Name':$('name').value.trim(),'Content-Type':f.type||'audio/wav'},body:f});
+const d=await r.json();if(!r.ok)throw Error(d.detail||'Voice cloning failed.');
+$('voiceId').value=d.voice_id;$('cloneStatus').textContent='Voice clone created. Voice ID: '+d.voice_id;
+}catch(e){$('cloneStatus').textContent=e.message}finally{b.disabled=false}};
+$('speak').onclick=async()=>{const b=$('speak');b.disabled=true;$('speechStatus').textContent='Generating speech…';$('player').style.display='none';try{
+const r=await fetch(base()+'/api/speech',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({voice_id:$('voiceId').value.trim(),text:$('text').value})});
+if(!r.ok){let d={};try{d=await r.json()}catch{}throw Error(d.detail||'Speech generation failed.')}
+const url=URL.createObjectURL(await r.blob());$('player').src=url;$('player').style.display='block';$('speechStatus').textContent='Speech generated. Press play to preview.';
+}catch(e){$('speechStatus').textContent=e.message}finally{b.disabled=false}};
+</script></body></html>
