@@ -622,6 +622,15 @@ for (const page of ["./voice-studio.html", "./privacy-policy.html"]) {
     `The offline application shell must include ${page}.`);
 }
 
+
+const capacitorConfig = JSON.parse(readFileSync(new URL("../capacitor.config.json", import.meta.url), "utf8"));
+assert.equal(capacitorConfig.appId, "com.busywallet.aifaceswap");
+assert.equal(capacitorConfig.webDir, "www");
+assert.equal(capacitorConfig.server.androidScheme, "https",
+  "Android must serve the local app over a secure origin for camera and microphone APIs.");
+assert.equal(capacitorConfig.server.cleartext, false,
+  "Android must not enable cleartext network traffic by default.");
+
 console.log("Face Tracking Studio smoke tests passed.");
 
 
