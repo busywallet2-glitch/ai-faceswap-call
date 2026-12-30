@@ -11,7 +11,7 @@ services:
       - key: BUSYWALLET_APP_ACCESS_CODE
         sync: false
       - key: ALLOWED_ORIGINS
-        value: https://busywallet2-glitch.github.io
+        value: https://busywallet2-glitch.github.io,https://localhost
   - type: web
     name: busywallet-voice-cloner
     runtime: docker
@@ -24,4 +24,4 @@ services:
       - key: BUSYWALLET_APP_ACCESS_CODE
         sync: false
       - key: ALLOWED_ORIGINS
-        value: https://busywallet2-glitch.github.io
+        value: https://busywallet2-glitch.github.io,https://localhost
