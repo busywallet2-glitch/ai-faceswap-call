@@ -65,6 +65,12 @@ A mobile-first, consent-first browser studio with a premium interface, experimen
 - Optional English speech recognition can show captions and request translated text in Spanish, French, German, Portuguese, Italian, Dutch, Arabic, Hindi, Simplified Chinese, or Japanese.
 - Translation requires a separate consent checkbox because recognized speech text is sent to the MyMemory translation service.
 
+## Voice Studio
+
+The separate [BUSYWALLET AI Voice Studio](./voice-studio.html) can submit an explicitly authorized voice sample to the configured ElevenLabs service and generate speech from text using the resulting voice ID. Its API runs as a separate Docker service; the provider API key remains on the server. See [VOICE_CLONER_SETUP.md](VOICE_CLONER_SETUP.md) for deployment and configuration.
+
+The voice API enforces an app access code, explicit voice-owner consent, supported audio formats, and a 25 MB upload limit. The browser includes a service health check and validates required inputs. Voice cloning and generated speech are not real-time microphone conversion and are not currently routed into live calls.
+
 ## Important limitations — read before use
 
 This is an **experimental prototype, not a finished or production-ready face-swap or calling product**.
