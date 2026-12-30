@@ -1,0 +1,13 @@
+{
+  "appId": "com.busywallet.aifaceswap",
+  "appName": "Busywallet AI Studio",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
