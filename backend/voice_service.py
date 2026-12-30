@@ -12,7 +12,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
 BUSYWALLET_APP_ACCESS_CODE = os.getenv("BUSYWALLET_APP_ACCESS_CODE", "").strip()
@@ -48,6 +48,22 @@ class SpeechRequest(BaseModel):
     voice_id: str = Field(min_length=5, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     text: str = Field(min_length=1, max_length=5000)
     model_id: str = Field(default="eleven_multilingual_v2", pattern=r"^(eleven_multilingual_v2|eleven_turbo_v2_5)$")
+
+    @field_validator("text")
+    @classmethod
+    def validate_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Speech text cannot be blank.")
+        return value
+
+    @field_validator("text")
+    @classmethod
+    def validate_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Speech text cannot be blank.")
+        return value
 
 
 @app.get("/health")
@@ -136,5 +152,9 @@ async def generate_speech(
         raise HTTPException(502, "Could not reach the voice provider.") from exc
     if not upstream.is_success:
         raise HTTPException(502, "Speech generation failed at the voice provider. Check the voice ID, account access and usage limits.")
+    response_type = upstream.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if response_type not in {"audio/mpeg", "audio/mp3"} or not upstream.content:
+        raise HTTPException(502, "The voice provider returned an invalid audio response.")
     return Response(content=upstream.content, media_type="audio/mpeg",
-                    headers={"Content-Disposition": 'attachment; filename="busywallet-voice.mp3"'})
+                    headers={"Content-Disposition": 'attachment; filename="busywallet-voice.mp3"',
+                             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
