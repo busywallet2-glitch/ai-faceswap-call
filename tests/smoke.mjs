@@ -613,6 +613,15 @@ for (const asset of ["full-person-studio.css", "full-person-studio.js"]) {
     `Changes to ${asset} must trigger a fresh Windows installer build.`);
 }
 
+
+const serviceWorker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+assert.ok(serviceWorker.includes("busywallet-studio-shell-v4"),
+  "The service worker must version the updated offline application shell.");
+for (const page of ["./voice-studio.html", "./privacy-policy.html"]) {
+  assert.ok(serviceWorker.includes(page),
+    `The offline application shell must include ${page}.`);
+}
+
 console.log("Face Tracking Studio smoke tests passed.");
 
 
