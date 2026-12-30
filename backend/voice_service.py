@@ -47,7 +47,7 @@ def require_elevenlabs() -> str:
 class SpeechRequest(BaseModel):
     voice_id: str = Field(min_length=5, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     text: str = Field(min_length=1, max_length=5000)
-    model_id: str = Field(default="eleven_multilingual_v2", max_length=80)
+    model_id: str = Field(default="eleven_multilingual_v2", pattern=r"^(eleven_multilingual_v2|eleven_turbo_v2_5)$")
 
 
 @app.get("/health")
@@ -66,8 +66,8 @@ async def clone_voice(
     if x_voice_owner_consent != "true":
         raise HTTPException(403, "Explicit permission from the voice owner is required.")
     name = (x_voice_name or "").strip()
-    if not name or len(name) > 80:
-        raise HTTPException(422, "Provide a voice name of 1–80 characters.")
+    if not name or len(name) > 80 or any(ord(char) < 32 for char in name):
+        raise HTTPException(422, "Provide a voice name of 1–80 printable characters.")
     content_type = request.headers.get("content-type", "audio/wav").split(";")[0].lower()
     allowed = {"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4",
                "audio/m4a", "audio/webm", "audio/ogg", "audio/flac"}
