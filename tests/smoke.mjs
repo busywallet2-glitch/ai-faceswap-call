@@ -585,6 +585,20 @@ assert.ok(stopOutputStart >= 0 && stopOutputEnd > stopOutputStart &&
   html.slice(stopOutputStart, stopOutputEnd).includes('outputPreviewWrap.style.display = "none";'),
   "Stopping or hiding the local processed preview must also hide its local disclosure badge.");
 
+
+
+const desktopMain = readFileSync(new URL("../desktop/main.cjs", import.meta.url), "utf8");
+assert.ok(desktopMain.includes("contextIsolation: true") && desktopMain.includes("nodeIntegration: false") &&
+  desktopMain.includes("sandbox: true"), "The desktop renderer must remain isolated and sandboxed.");
+assert.ok(desktopMain.includes("localServer.listen(0, '127.0.0.1'"),
+  "The desktop asset server must bind only to loopback on an ephemeral port.");
+assert.ok(desktopMain.includes("!filePath.startsWith(appRoot + path.sep)"),
+  "The desktop asset server must reject paths outside the packaged application directory.");
+assert.ok(desktopMain.includes("permission === 'media' && origin === appOrigin"),
+  "Desktop camera and microphone permissions must be limited to the local app origin.");
+assert.ok(desktopMain.includes("if (url.startsWith('https://')) shell.openExternal(url)"),
+  "External HTTPS links must open outside the privileged desktop renderer.");
+
 console.log("Face Tracking Studio smoke tests passed.");
 
 
