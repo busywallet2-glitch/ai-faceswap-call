@@ -28,7 +28,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "X-App-Access-Code", "X-Voice-Owner-Consent"],
+    allow_headers=["Content-Type", "X-App-Access-Code", "X-Voice-Owner-Consent", "X-Voice-Name"],
 )
 
 
