@@ -586,3 +586,21 @@ assert.ok(stopOutputStart >= 0 && stopOutputEnd > stopOutputStart &&
   "Stopping or hiding the local processed preview must also hide its local disclosure badge.");
 
 console.log("Face Tracking Studio smoke tests passed.");
+
+
+const voiceStudio = readFileSync(new URL("../voice-studio.html", import.meta.url), "utf8");
+assert.ok(voiceStudio.includes('id="testConnection"'), "Voice Studio must expose a service connection test.");
+assert.ok(voiceStudio.includes("fetch(base()+'/health'"), "Voice Studio must check the live API health endpoint.");
+assert.ok(voiceStudio.includes("X-Voice-Owner-Consent"), "Voice cloning must transmit explicit owner consent.");
+assert.ok(voiceStudio.includes("X-App-Access-Code"), "Voice API requests must use the private app access code.");
+assert.ok(voiceStudio.includes("URL.revokeObjectURL(currentAudioUrl)"), "Replacing generated audio must release the previous preview URL.");
+assert.ok(voiceStudio.includes("f.size>25*1024*1024"), "Voice uploads must enforce the 25 MB browser-side limit.");
+assert.ok(voiceStudio.includes("Keep your ElevenLabs API key in Render secrets"), "The provider API key must remain server-side.");
+const voiceInlineScript = voiceStudio.match(/<script>([\\s\\S]*?)<\\/script>/);
+assert.ok(voiceInlineScript, "Voice Studio must include its browser controller.");
+const voiceSyntaxPath = join(tmpdir(), `busywallet-voice-studio-${process.pid}.mjs`);
+writeFileSync(voiceSyntaxPath, voiceInlineScript[1], "utf8");
+const voiceSyntaxCheck = spawnSync(process.execPath, ["--check", voiceSyntaxPath], { encoding: "utf8" });
+unlinkSync(voiceSyntaxPath);
+assert.equal(voiceSyntaxCheck.status, 0,
+  `Voice Studio JavaScript must parse as valid JavaScript.\\n${voiceSyntaxCheck.stderr || voiceSyntaxCheck.stdout}`);
