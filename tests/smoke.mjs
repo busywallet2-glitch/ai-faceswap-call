@@ -640,6 +640,12 @@ assert.ok(voiceApi.includes('allow_headers=["Content-Type", "X-App-Access-Code",
 assert.ok(!voiceApi.includes("upstream.text[:500]"), "Provider error bodies must not be reflected to the browser.");
 assert.ok(voiceApi.includes("Explicit permission from the voice owner is required."), "Voice cloning must remain consent-gated.");
 
+assert.ok(voiceApi.includes('value = value.strip()') && voiceApi.includes('Speech text cannot be blank.'),
+  "Speech generation must reject whitespace-only text.");
+assert.ok(voiceApi.includes('response_type not in {"audio/mpeg", "audio/mp3"}') &&
+  voiceApi.includes('"Cache-Control": "no-store"'),
+  "Speech generation must validate provider audio and prevent generated audio from being cached.");
+
 assert.ok(voiceApi.includes('pattern=r"^(eleven_multilingual_v2|eleven_turbo_v2_5)$"'),
   "Speech generation must use an explicit allowlist of supported provider models.");
 assert.ok(voiceApi.includes("any(ord(char) < 32 for char in name)"),
