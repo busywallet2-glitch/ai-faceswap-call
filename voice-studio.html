@@ -19,6 +19,7 @@ button:disabled{opacity:.5}small{color:#aebbd0}.status{margin-top:12px;white-spa
 <h2>Connect your voice service</h2>
 <label for="api">Voice service URL</label><input id="api" type="url" placeholder="https://your-voice-service.onrender.com">
 <label for="access">App access code</label><input id="access" type="password" autocomplete="off" placeholder="Your private app access code">
+<button id="testConnection" type="button">Test service connection</button><div id="connectionStatus" class="status" role="status" aria-live="polite">Connection not tested yet.</div>
 <small>Keep your ElevenLabs API key in Render secrets. Never enter it here.</small>
 </section>
 <section class="card">
@@ -38,19 +39,26 @@ button:disabled{opacity:.5}small{color:#aebbd0}.status{margin-top:12px;white-spa
 </section>
 <script>
 const $=id=>document.getElementById(id);
+let currentAudioUrl=null;
 const base=()=>{const v=$('api').value.trim().replace(/\/$/,'');if(!/^https:\/\//.test(v))throw Error('Enter your HTTPS voice-service URL first.');return v};
 const headers=()=>({'X-App-Access-Code':$('access').value.trim()});
+$('testConnection').onclick=async()=>{const b=$('testConnection');b.disabled=true;$('connectionStatus').textContent='Checking service…';try{const r=await fetch(base()+'/health',{method:'GET',cache:'no-store'});if(!r.ok)throw Error('Service returned HTTP '+r.status);const d=await r.json();if(d.status!=='ok')throw Error('Unexpected health response.');$('connectionStatus').textContent='Connected: '+(d.service||'voice service')+' is online.';}catch(e){$('connectionStatus').textContent='Connection failed: '+e.message;}finally{b.disabled=false;}};
 $('clone').onclick=async()=>{const b=$('clone');b.disabled=true;$('cloneStatus').textContent='Creating voice clone…';try{
 if(!$('consent').checked)throw Error('Confirm voice-owner permission first.');
+if(!$('name').value.trim())throw Error('Enter a name for this voice.');
+if(!$('access').value.trim())throw Error('Enter your app access code.');
 const f=$('audio').files[0];if(!f)throw Error('Choose an audio recording.');
 if(f.size>25*1024*1024)throw Error('Recording exceeds 25 MB.');
 const r=await fetch(base()+'/api/voices/clone',{method:'POST',headers:{...headers(),'X-Voice-Owner-Consent':'true','X-Voice-Name':$('name').value.trim(),'Content-Type':f.type||'audio/wav'},body:f});
 const d=await r.json();if(!r.ok)throw Error(d.detail||'Voice cloning failed.');
 $('voiceId').value=d.voice_id;$('cloneStatus').textContent='Voice clone created. Voice ID: '+d.voice_id;
 }catch(e){$('cloneStatus').textContent=e.message}finally{b.disabled=false}};
-$('speak').onclick=async()=>{const b=$('speak');b.disabled=true;$('speechStatus').textContent='Generating speech…';$('player').style.display='none';try{
+$('speak').onclick=async()=>{const b=$('speak');b.disabled=true;$('speechStatus').textContent='Generating speech…';$('player').style.display='none';if(currentAudioUrl){URL.revokeObjectURL(currentAudioUrl);currentAudioUrl=null;}try{
+if(!$('access').value.trim())throw Error('Enter your app access code.');
+if(!$('voiceId').value.trim())throw Error('Enter or create a voice ID first.');
+if(!$('text').value.trim())throw Error('Enter the text you want spoken.');
 const r=await fetch(base()+'/api/speech',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({voice_id:$('voiceId').value.trim(),text:$('text').value})});
 if(!r.ok){let d={};try{d=await r.json()}catch{}throw Error(d.detail||'Speech generation failed.')}
-const url=URL.createObjectURL(await r.blob());$('player').src=url;$('player').style.display='block';$('speechStatus').textContent='Speech generated. Press play to preview.';
+currentAudioUrl=URL.createObjectURL(await r.blob());$('player').src=currentAudioUrl;$('player').style.display='block';$('speechStatus').textContent='Speech generated. Press play to preview.';
 }catch(e){$('speechStatus').textContent=e.message}finally{b.disabled=false}};
 </script></body></html>
