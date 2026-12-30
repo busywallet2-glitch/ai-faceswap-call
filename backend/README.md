@@ -10,7 +10,7 @@ This service is a small authenticated proxy between the static Busywallet web ap
 4. Deploy this backend over HTTPS and set these environment variables in the hosting provider's private secrets panel:
    - `BODYSWAPR_API_KEY`: permanent BodySwapr key. Server only; never put it in GitHub Pages or browser code.
    - `BUSYWALLET_APP_ACCESS_CODE`: a separate private access code for this private beta. Enter it in the Busywallet studio's access-code field.
-   - `ALLOWED_ORIGINS`: `https://busywallet2-glitch.github.io` (add any other exact trusted origins if needed).
+   - `ALLOWED_ORIGINS`: `https://busywallet2-glitch.github.io,https://localhost` (include `https://localhost` for the Capacitor Android app) (add any other exact trusted origins if needed).
 5. Enter the deployed backend URL and private app access code in the Full-person replacement panel.
 
 ## One-click Render deployment
