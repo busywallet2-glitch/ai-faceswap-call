@@ -611,3 +611,8 @@ assert.ok(voiceApi.includes("if received > MAX_AUDIO_BYTES"), "Voice upload size
 assert.ok(voiceApi.includes('allow_headers=["Content-Type", "X-App-Access-Code", "X-Voice-Owner-Consent", "X-Voice-Name"]'), "Voice API CORS must allow the complete browser request header set.");
 assert.ok(!voiceApi.includes("upstream.text[:500]"), "Provider error bodies must not be reflected to the browser.");
 assert.ok(voiceApi.includes("Explicit permission from the voice owner is required."), "Voice cloning must remain consent-gated.");
+
+assert.ok(voiceApi.includes('pattern=r"^(eleven_multilingual_v2|eleven_turbo_v2_5)$"'),
+  "Speech generation must use an explicit allowlist of supported provider models.");
+assert.ok(voiceApi.includes("any(ord(char) < 32 for char in name)"),
+  "Voice names must reject control characters before reaching the provider.");
