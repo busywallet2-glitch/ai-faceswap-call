@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - 'index.html'
+      - 'full-person-studio.css'
+      - 'full-person-studio.js'
       - 'manifest.webmanifest'
       - 'sw.js'
       - 'icon.svg'
