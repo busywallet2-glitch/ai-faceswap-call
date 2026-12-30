@@ -72,3 +72,15 @@ The reference image is uploaded from the browser through the official SDK storag
 - The client SDK is loaded as the documented version `@xmaxai/web-sdk@1.1.5`; verify the SDK package/CDN distribution and browser support during staging.
 - The private access code is a private-beta gate, not a complete multi-user identity or billing system. Do not expose a public commercial service until user authentication, per-user quotas, abuse controls, privacy disclosures, and support procedures are added.
 - End-to-end testing on Android Chrome with two actual call participants is still required. Automated tests validate API contracts, not visual quality, latency, or model output quality.
+
+
+## Automated backend tests
+
+Install the development dependencies and run the API tests from the backend directory:
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+The suite covers the BodySwapr session and consent contract plus Voice Studio access-code enforcement, explicit voice-owner consent, input validation, provider-key fail-closed behavior, and voice model allowlisting. Tests use mocked provider behavior and do not require live provider credentials or create billable sessions.
