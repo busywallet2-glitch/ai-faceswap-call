@@ -112,7 +112,7 @@ Browser support varies. Speech recognition is not available in every browser. A 
 - Camera and microphone permissions are controlled by the browser. Stop the camera and call when finished.
 - The app uses third-party CDN libraries and services. Review their privacy terms before using the prototype for sensitive material.
 
-## Development and quality checks
+## Android preview APK\n\nThe Android workflow produces an installable **debug preview APK**, not a signed Play Store release. Download and sideload instructions, permission details, and production-release requirements are documented in [ANDROID_PREVIEW.md](ANDROID_PREVIEW.md). The APK requires physical-device testing before it can be considered reliable.\n\n## Development and quality checks
 
 The repository includes a GitHub Actions smoke test that runs with Node.js 20:
 
