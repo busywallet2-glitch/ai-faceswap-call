@@ -604,3 +604,10 @@ const voiceSyntaxCheck = spawnSync(process.execPath, ["--check", voiceSyntaxPath
 unlinkSync(voiceSyntaxPath);
 assert.equal(voiceSyntaxCheck.status, 0,
   `Voice Studio JavaScript must parse as valid JavaScript.\\n${voiceSyntaxCheck.stderr || voiceSyntaxCheck.stdout}`);
+
+const voiceApi = readFileSync(new URL("../backend/voice_service.py", import.meta.url), "utf8");
+assert.ok(voiceApi.includes("async for chunk in request.stream()"), "Voice uploads must be streamed instead of read into memory without a bound.");
+assert.ok(voiceApi.includes("if received > MAX_AUDIO_BYTES"), "Voice upload size must be enforced while streaming.");
+assert.ok(voiceApi.includes('allow_headers=["Content-Type", "X-App-Access-Code", "X-Voice-Owner-Consent", "X-Voice-Name"]'), "Voice API CORS must allow the complete browser request header set.");
+assert.ok(!voiceApi.includes("upstream.text[:500]"), "Provider error bodies must not be reflected to the browser.");
+assert.ok(voiceApi.includes("Explicit permission from the voice owner is required."), "Voice cloning must remain consent-gated.");
