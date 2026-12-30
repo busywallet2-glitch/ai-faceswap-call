@@ -599,6 +599,13 @@ assert.ok(desktopMain.includes("permission === 'media' && origin === appOrigin")
 assert.ok(desktopMain.includes("if (url.startsWith('https://')) shell.openExternal(url)"),
   "External HTTPS links must open outside the privileged desktop renderer.");
 
+
+const desktopPackage = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+for (const asset of ["full-person-studio.css", "full-person-studio.js"]) {
+  assert.ok(desktopPackage.build.files.includes(asset),
+    `The Windows installer must package the locally referenced ${asset} asset.`);
+}
+
 console.log("Face Tracking Studio smoke tests passed.");
 
 
