@@ -106,3 +106,36 @@ def test_speech_rejects_invalid_voice_id_and_model():
         SpeechRequest(voice_id="invalid voice id", text="Hello")
     with pytest.raises(ValueError):
         SpeechRequest(voice_id="voice_12345", text="Hello", model_id="unapproved-model")
+
+def test_clone_rejects_declared_upload_over_limit_before_reading(monkeypatch):
+    monkeypatch.setattr(voice, "BUSYWALLET_APP_ACCESS_CODE", "voice-test-code")
+    monkeypatch.setattr(voice, "MAX_AUDIO_BYTES", 4)
+    response = client.post(
+        "/api/voices/clone",
+        headers={
+            **ACCESS,
+            "X-Voice-Owner-Consent": "true",
+            "X-Voice-Name": "Authorized sample",
+            "Content-Type": "audio/wav",
+            "Content-Length": "5",
+        },
+        content=b"12345",
+    )
+    assert response.status_code == 413
+    assert "25 MB" in response.json()["detail"]
+
+
+def test_clone_rejects_streamed_upload_over_limit(monkeypatch):
+    monkeypatch.setattr(voice, "BUSYWALLET_APP_ACCESS_CODE", "voice-test-code")
+    monkeypatch.setattr(voice, "MAX_AUDIO_BYTES", 4)
+    response = client.post(
+        "/api/voices/clone",
+        headers={
+            **ACCESS,
+            "X-Voice-Owner-Consent": "true",
+            "X-Voice-Name": "Authorized sample",
+            "Content-Type": "audio/wav",
+        },
+        content=b"12345",
+    )
+    assert response.status_code == 413
