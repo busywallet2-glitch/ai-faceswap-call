@@ -6,7 +6,6 @@ Only clone voices when the voice owner has explicitly authorized the recording.
 from __future__ import annotations
 
 import os
-import re
 import secrets
 
 import httpx
@@ -69,14 +68,28 @@ async def clone_voice(
     name = (x_voice_name or "").strip()
     if not name or len(name) > 80:
         raise HTTPException(422, "Provide a voice name of 1–80 characters.")
-    audio = await request.body()
-    if not audio or len(audio) > MAX_AUDIO_BYTES:
-        raise HTTPException(413, "Upload a supported audio recording up to 25 MB.")
-    content_type = request.headers.get("content-type", "audio/wav").split(";")[0]
+    content_type = request.headers.get("content-type", "audio/wav").split(";")[0].lower()
     allowed = {"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4",
                "audio/m4a", "audio/webm", "audio/ogg", "audio/flac"}
     if content_type not in allowed:
         raise HTTPException(415, "Use MP3, WAV, M4A, WebM, OGG or FLAC audio.")
+    declared_length = request.headers.get("content-length")
+    if declared_length:
+        try:
+            if int(declared_length) > MAX_AUDIO_BYTES:
+                raise HTTPException(413, "Upload a supported audio recording up to 25 MB.")
+        except ValueError:
+            raise HTTPException(400, "Invalid content length.")
+    chunks: list[bytes] = []
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "Upload a supported audio recording up to 25 MB.")
+        chunks.append(chunk)
+    audio = b"".join(chunks)
+    if not audio:
+        raise HTTPException(400, "The audio recording is empty.")
     key = require_elevenlabs()
     filename = "voice-sample" + {
         "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/wav": ".wav",
@@ -94,9 +107,12 @@ async def clone_voice(
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Could not reach the voice provider.") from exc
     if not upstream.is_success:
-        raise HTTPException(upstream.status_code, "ElevenLabs rejected the voice sample: " + upstream.text[:500])
-    data = upstream.json()
-    if not data.get("voice_id"):
+        raise HTTPException(502, "The voice provider rejected the sample. Check its supported formats and account permissions.")
+    try:
+        data = upstream.json()
+    except ValueError as exc:
+        raise HTTPException(502, "The voice provider returned an invalid response.") from exc
+    if not isinstance(data, dict) or not data.get("voice_id"):
         raise HTTPException(502, "Provider did not return a voice ID.")
     return {"voice_id": data["voice_id"], "name": name, "provider": "ElevenLabs"}
 
@@ -119,6 +135,6 @@ async def generate_speech(
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Could not reach the voice provider.") from exc
     if not upstream.is_success:
-        raise HTTPException(upstream.status_code, "Speech generation failed: " + upstream.text[:500])
+        raise HTTPException(502, "Speech generation failed at the voice provider. Check the voice ID, account access and usage limits.")
     return Response(content=upstream.content, media_type="audio/mpeg",
                     headers={"Content-Disposition": 'attachment; filename="busywallet-voice.mp3"'})
