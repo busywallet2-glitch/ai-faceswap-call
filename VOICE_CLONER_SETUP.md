@@ -13,7 +13,7 @@ Create a separate **Web Service** from this repository:
 Set these private environment variables in Render:
 - `ELEVENLABS_API_KEY`: an API key from the ElevenLabs account, with voice-cloning and text-to-speech permissions.
 - `BUSYWALLET_APP_ACCESS_CODE`: the same private app access code used by the web studio.
-- `ALLOWED_ORIGINS`: `https://busywallet2-glitch.github.io` (add the exact production site origin if it differs).
+- `ALLOWED_ORIGINS`: `https://busywallet2-glitch.github.io,https://localhost` (include `https://localhost` for the Capacitor Android app) (add the exact production site origin if it differs).
 
 Then open `voice-studio.html`, enter the new Render service's HTTPS URL and app access code, upload an authorized voice sample, and create a clone. The returned voice ID is used for speech generation.
 
