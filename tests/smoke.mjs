@@ -642,7 +642,7 @@ assert.ok(voiceStudio.includes("X-App-Access-Code"), "Voice API requests must us
 assert.ok(voiceStudio.includes("URL.revokeObjectURL(currentAudioUrl)"), "Replacing generated audio must release the previous preview URL.");
 assert.ok(voiceStudio.includes("f.size>25*1024*1024"), "Voice uploads must enforce the 25 MB browser-side limit.");
 assert.ok(voiceStudio.includes("Keep your ElevenLabs API key in Render secrets"), "The provider API key must remain server-side.");
-const voiceInlineScript = voiceStudio.match(/<script>([\\s\\S]*?)<\\/script>/);
+const voiceInlineScript = voiceStudio.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(voiceInlineScript, "Voice Studio must include its browser controller.");
 const voiceSyntaxPath = join(tmpdir(), `busywallet-voice-studio-${process.pid}.mjs`);
 writeFileSync(voiceSyntaxPath, voiceInlineScript[1], "utf8");
