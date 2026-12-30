@@ -606,6 +606,13 @@ for (const asset of ["full-person-studio.css", "full-person-studio.js"]) {
     `The Windows installer must package the locally referenced ${asset} asset.`);
 }
 
+
+const desktopWorkflow = readFileSync(new URL("../.github/workflows/windows-desktop.yml", import.meta.url), "utf8");
+for (const asset of ["full-person-studio.css", "full-person-studio.js"]) {
+  assert.ok(desktopWorkflow.includes(`- '${asset}'`),
+    `Changes to ${asset} must trigger a fresh Windows installer build.`);
+}
+
 console.log("Face Tracking Studio smoke tests passed.");
 
 
