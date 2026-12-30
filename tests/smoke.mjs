@@ -668,3 +668,42 @@ assert.ok(voiceApi.includes('pattern=r"^(eleven_multilingual_v2|eleven_turbo_v2_
   "Speech generation must use an explicit allowlist of supported provider models.");
 assert.ok(voiceApi.includes("any(ord(char) < 32 for char in name)"),
   "Voice names must reject control characters before reaching the provider.");
+
+
+const androidWorkflow = readFileSync(new URL("../.github/workflows/android-preview.yml", import.meta.url), "utf8");
+const capacitor = JSON.parse(readFileSync(new URL("../capacitor.config.json", import.meta.url), "utf8"));
+const renderBlueprint = readFileSync(new URL("../render.yaml", import.meta.url), "utf8");
+assert.equal(capacitor.appId, "com.busywallet.aifaceswap",
+  "The Android package identifier must remain stable.");
+assert.equal(capacitor.appName, "Busywallet AI Studio",
+  "The Android application label must match the studio.");
+assert.equal(capacitor.webDir, "www",
+  "Capacitor must package the prepared web asset directory.");
+assert.equal(capacitor.server.androidScheme, "https",
+  "The Android WebView must use the HTTPS scheme.");
+assert.equal(capacitor.server.cleartext, false,
+  "Cleartext traffic must remain disabled.");
+assert.equal(capacitor.android.allowMixedContent, false,
+  "Mixed content must remain disabled in the Android WebView.");
+for (const permission of [
+  "android.permission.INTERNET",
+  "android.permission.CAMERA",
+  "android.permission.RECORD_AUDIO",
+  "android.permission.MODIFY_AUDIO_SETTINGS"
+]) {
+  assert.ok(androidWorkflow.includes(permission),
+    `The Android build must declare ${permission}.`);
+}
+assert.ok(androidWorkflow.includes("assembleDebug"),
+  "The Android CI workflow must explicitly build the debug preview APK.");
+assert.ok(androidWorkflow.includes("Busywallet-AI-Face-Swap-Android-Preview"),
+  "The Android workflow must publish the documented preview artifact.");
+assert.ok(androidWorkflow.includes("retention-days: 14"),
+  "The Android preview artifact retention period must be explicit.");
+assert.ok(renderBlueprint.includes("https://localhost"),
+  "The Render CORS allowlist must include the Capacitor HTTPS origin.");
+assert.ok(renderBlueprint.includes("https://busywallet2-glitch.github.io"),
+  "The Render CORS allowlist must retain the GitHub Pages origin.");
+assert.ok(readFileSync(new URL("../ANDROID_PREVIEW.md", import.meta.url), "utf8")
+  .includes("not a Play Store release"),
+  "Android sideload instructions must clearly disclose preview-only status.");
